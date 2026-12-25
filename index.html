@@ -305,9 +305,10 @@
 <div class="panel" style="margin-bottom:14px">
   <h2>📝 数値の写し方</h2>
   <p class="note" style="text-align:left;line-height:1.8">
-  ステータス入力はスクショ読み込みが基本だよ。下の「自分の編成」の一番上にある大きなボタンから、野獣SS（<strong>ペットをオン＋最強装備を付けた状態</strong>で撮ったもの）を選ぶと、追加ステータス（盾・槍・弓の攻撃力・防御力・殺傷力・HP）を自動で読み取るよ。確認表で数値を見比べて「反映して保存」を押すだけだね。手入力欄は読み取り結果の確認・修正用に畳んで置いてあるよ。最強装備で測った値をベンチマーク（基準）にして英雄を比べる形だね。装備の強さが兵種で違う場合は、その差も基礎に入っている前提で読んでね。<br>
-  英雄は各枠（盾・槍・弓）の英雄名、星、専用Lvを合わせる。兵種Lv（T10/T11/T12）とFC（火晶レベル）も兵種ごとに合わせる。<br>
-  <strong>兵士総数は野獣SSからは読み取れないので、自分で手入力してね。</strong>実戦で出征する兵数に合わせると、比率から各兵種へ自動で割り振られるよ。
+  ①セルゲイ・ジェシー・ジーナに最強装備を付ける（ペットオン）<br>
+  ②野獣を攻撃する<br>
+  ③追加ステータスのスクショを撮って、下のボタンから貼る<br>
+  英雄・星・専用Lv・兵種Lv・FCは自分の編成に合わせる。<strong>兵士総数は手入力してね。</strong>
   </p>
   <div class="rank-premise">
     <label for="rankGenMax">世代フィルター</label>
@@ -335,11 +336,11 @@
   <h2><span class="side-dot dot0"></span><span id="sideTitle0">自分の編成</span></h2>
   <div class="row"><label>名前</label><input type="text" id="name0" value="" placeholder="あなたの名前" oninput="updateSideTitles()">
   <label>総兵数</label><input type="number" id="total0" value="180000" min="0" step="1" oninput="onTotalInput(0)" onchange="onTotalInput(0,true)"></div>
-  <p class="note" style="text-align:left">⚠ 兵士総数は野獣SSからは読み取れないので手入力してね。実戦の出征兵数に合わせるのが目安だよ。</p>
+  <p class="note" style="text-align:left">⚠ 兵士総数は手入力してね。</p>
   <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" onclick="saveOwnData()">💾 自分のデータを保存</button><button type="button" onclick="clearOwnData()">🗑 保存を消去</button><span id="ownSaveNote" style="font-size:12px;color:#a9bfd8"></span></div>
     <div class="ocrbox">
       <div class="ocr-title">📷 まずスクショでステータスを読み込む</div>
-      <p class="note"><strong>スクショはペットをオン＋最強装備を付けた状態で撮ってね。</strong>ペット効果と装備分は表示ステータスに含まれる前提で計算しているので、オフや弱い装備で撮ると基礎が低く入って、予測が悲観側にずれるよ。最強装備で測った値をベンチマーク（基準）として英雄比較する形だね。装備の強さが兵種で違う場合は、その差も基礎に入っている前提で読んでね。野獣を攻撃した時のメールで、追加ステータス（盾・槍・弓の攻撃力・防御力・殺傷力・HP）が全部見える画面のスクリーンショットを選んでね。画像はこの端末の中でだけ処理されて、どこにも送信されないよ。初回だけ文字認識の部品をダウンロードするので、少し時間と通信量がかかる。手順は①スクショを選ぶ → ②確認表で数値を見比べて直す → ③「この値で反映して保存」を押す、の3つだよ。</p>
+      <p class="note">①セルゲイ・ジェシー・ジーナに最強装備を付ける（ペットオン）<br>②野獣を攻撃する<br>③追加ステータスのスクショを撮って、ここに貼る</p>
       <label class="ocr-filebtn">🖼 野獣SSのスクショを選ぶ<input type="file" id="ocrFile" accept="image/*" hidden onchange="onOcrFile(this)"></label>
       <div class="ocr-status" id="ocrStatus" aria-live="polite"></div>
       <div id="ocrConfirm" hidden>
