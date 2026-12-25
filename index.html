@@ -258,10 +258,16 @@
   .rank-table th:nth-child(4),.rank-table td:nth-child(4){width:12%;text-align:center}
   .rank-table th:nth-child(5),.rank-table td:nth-child(5){width:20%;text-align:center}
   .not-owned-btn{min-height:40px;max-width:100%;border-radius:9px;border:1px solid rgba(255,157,148,.55);background:rgba(120,40,40,.35);color:#ffd9d4;font-size:12px;font-weight:700;padding:2px 6px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-  .best-actions{margin:10px 0}
+  .best-actions{margin:10px 0;display:grid;gap:8px}
   .best-actions button{width:100%;min-height:56px;border:0;border-radius:14px;background:linear-gradient(180deg,#c99a2e,#9a7414);color:#fff;font-size:17px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .best-actions button.ratio-search-btn{background:linear-gradient(180deg,#2e7fc9,#1d5f9a)}
   .best-actions button:disabled{opacity:.55}
   .best-box{border:1px solid rgba(201,154,46,.65);border-radius:14px;padding:10px;margin:8px 0;background:rgba(201,154,46,.08)}
+  .ratio-box{border:1px solid rgba(46,127,201,.7);border-radius:14px;padding:10px;margin:8px 0;background:rgba(46,127,201,.09)}
+  .ratio-big{font-size:22px;font-weight:900;text-align:center;margin:8px 0;overflow-wrap:break-word}
+  .ratio-apply,.ratio-search-inline{width:100%;min-height:52px;border:0;border-radius:12px;background:linear-gradient(180deg,#2e9a5b,#1d7040);color:#fff;font-size:16px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .ratio-search-inline{background:linear-gradient(180deg,#2e7fc9,#1d5f9a);margin-top:8px}
+  .ratio-apply:disabled,.ratio-search-inline:disabled{opacity:.55}
   .best-heroes{display:flex;gap:6px;margin:8px 0}
   .best-hero{flex:1;min-width:0;text-align:center;border:1px solid rgba(126,178,225,.4);border-radius:12px;padding:8px 4px}
   .best-hero .hname{font-weight:800;overflow-wrap:break-word}
@@ -560,17 +566,19 @@
   </div>
   <div class="best-actions">
     <button type="button" id="bestComboBtn" onclick="searchBestCombo()">👑 この世代までの最強編成を探す</button>
+    <button type="button" class="ratio-search-btn" id="optimalRatioBtn" onclick="searchOptimalRatio('current')">⭐ 現在の編成の一番良い比率を探す</button>
   </div>
   <p class="note" style="text-align:left;line-height:1.8">
   世代フィルターで選んだ世代までの英雄の中から、入力ステータスで単騎が一番強くなる盾・槍・弓の組み合わせを自動で探すよ。
   候補の星・専用Lvは上の育成前提でそろえる。持っていない英雄は、ランキングや結果の「持ってない」を押すと候補から外れて、その状態で探し直せるよ（除外はこの端末に保存される）。
+  比率は盾30〜70％・槍0〜10％・弓20〜70％を1％刻みで全部試して、標準相手5種の平均生存差が一番大きいものを出すよ。最強編成の結果からは、その編成専用の比率も探せるね。
   </p>
   <div id="bestComboResult"></div>
   <div id="excludedBox"></div>
   <div id="rankResult"></div>
   <div id="rankRatio"></div>
 </div>
-<div class="actions"><button class="run" onclick="renderHeroRanking();scrollToId('rankpanel')">🏆 英雄を比べる</button><button class="optbtn" onclick="computeStdOptimalRatio()">⭐ 比率の目安</button></div>
+<div class="actions"><button class="run" onclick="renderHeroRanking();scrollToId('rankpanel')">🏆 英雄を比べる</button><button class="optbtn" onclick="searchOptimalRatio('current');scrollToId('rankpanel')">⭐ 一番良い比率</button></div>
 
 <div id="picker" class="picker" style="display:none" onclick="if(event.target===this)closePicker()">
   <div class="picker-box">
@@ -2842,6 +2850,8 @@ function clearNotOwned(){
 let bestCombo=null;
 let bestComboSig="";
 let bestSearchToken=0;
+let optimalRatio=null;
+let optimalRatioToken=0;
 function bestComboSignature(own,premise,genCap){
   return JSON.stringify({own:own,tier:premise.tier,excl:premise.excl,genCap:genCap,
     excluded:[...loadNotOwned()].sort(),
@@ -2860,6 +2870,160 @@ function mergeComboSide(own,cs){
     H:[cs[0].H[0],cs[1].H[1],cs[2].H[2]],
     heroes:[cs[0].heroes[0],cs[1].heroes[1],cs[2].heroes[2]],
     stars:[cs[0].stars[0],cs[1].stars[1],cs[2].stars[2]]});
+}
+/* ---- 一番良い比率の自動探索 ----
+   現在の編成用ボタンと、最強編成の結果からその編成専用に探すボタンの
+   両方を用意する。探索範囲は現実的な盾弓寄りを想定して
+   盾30〜70%・槍0〜10%・弓20〜70%（合計100%）を1%刻みで全451通り。
+   標準相手5種の平均生存差が最大の比率を選び、同点に近い場合は
+   今の比率に近いものを優先する。 */
+function optimalRatioSignature(target,own){
+  if(target==="best"){
+    return JSON.stringify({target:target,bestSig:bestComboSig,
+      heroes:bestCombo?bestCombo.heroes:null,
+      tier:bestCombo?bestCombo.tier:null,excl:bestCombo?bestCombo.excl:null,
+      own:own,cur:[heroState[0],starTier[0],exclLevel[0]]});
+  }
+  return JSON.stringify({target:target,own:own,
+    cur:[heroState[0],starTier[0],exclLevel[0]]});
+}
+function optimalRatioHeroLabel(target){
+  const heroes=target==="best"&&bestCombo?bestCombo.heroes:heroState[0];
+  return heroes.map(h=>HERO_JA[h]||h).join(" / ");
+}
+function renderOptimalRatio(){
+  const currentEl=document.getElementById("rankRatio");
+  const bestEl=document.getElementById("bestRatioResult");
+  if(currentEl&&(!optimalRatio||optimalRatio.target!=="current"))currentEl.innerHTML="";
+  if(bestEl&&(!optimalRatio||optimalRatio.target!=="best"))bestEl.innerHTML="";
+  if(!optimalRatio)return;
+  const r=optimalRatio;
+  const el=r.target==="best"?bestEl:currentEl;
+  if(!el)return;
+  const same=r.ratio.join("/")===r.currentRatio.join("/");
+  const applyLabel=r.target==="best"
+    ?(r.applied?"✅ 最強編成と比率を反映済み":"この最強編成と比率を反映する")
+    :(r.applied||same?"✅ すでにこの比率だよ":"この比率を現在の編成に反映する");
+  const applyFn=r.target==="best"?"applyBestCombo(true)":"applyOptimalRatio()";
+  let html=`<div class="ratio-box">`;
+  html+=`<p class="note" style="text-align:left"><b>⭐ ${r.target==="best"?"最強編成":"現在の編成"}の一番良い比率</b>`
+    +`（${esc(r.heroLabel)}）</p>`;
+  html+=`<div class="ratio-big">盾${r.ratio[0]}％ / 槍${r.ratio[1]}％ / 弓${r.ratio[2]}％</div>`;
+  html+=`<p class="note" style="text-align:left">標準相手5種の平均生存差 <b>${fmtDiffCompact(r.avg)}人</b>`
+    +`（探した時点の比率 ${r.currentRatio.join("/")} より <b>${fmtDiffCompact(r.diff)}人</b>、勝ち読み ${r.wins}/5）。</p>`;
+  html+=`<div class="rank-chips">`+STD_OPPONENTS.map((p,i)=>
+    `<span class="rank-chip">${p.name} ${p.ratio.join("/")}：${fmtDiffCompact(r.margins[i])}人</span>`).join("")+`</div>`;
+  const atEdge=r.ratio[0]===30||r.ratio[0]===70||r.ratio[1]===10||
+    r.ratio[2]===20||r.ratio[2]===70;
+  html+=`<p class="note" style="text-align:left">盾30〜70％・槍0〜10％・弓20〜70％を1％刻みで全${r.evaluated}通り試した結果だよ。`
+    +`範囲外の比率（槍11％以上など）は探していない。`
+    +(atEdge?`今回は探索範囲の端が最適になったので、範囲外でもっと良くなる可能性は残るよ。`:"")
+    +`最適比率は尖った山になりやすく、差が数千人程度なら誤差の範囲だから、数％ずらした所でも大差ないことが多いよ。</p>`;
+  html+=`<button type="button" class="ratio-apply" onclick="${applyFn}"${r.applied||same?" disabled":""}>${applyLabel}</button>`;
+  html+=`</div>`;
+  el.innerHTML=html;
+}
+async function searchOptimalRatio(target){
+  target=target==="best"?"best":"current";
+  if(target==="best"&&!bestCombo)return;
+  const token=++optimalRatioToken;
+  const btn=document.getElementById("optimalRatioBtn");
+  const bestBtn=document.getElementById("bestRatioBtn");
+  if(btn)btn.disabled=true;
+  if(bestBtn)bestBtn.disabled=true;
+  const progressEl=document.getElementById(target==="best"?"bestRatioResult":"rankRatio");
+  const progress=(msg)=>{
+    if(progressEl)progressEl.innerHTML=
+      `<div class="ratio-box"><p class="note" style="text-align:left">⭐ ${msg}</p></div>`;
+  };
+  progress("一番良い比率を探しているよ…");
+  let lastYield=Date.now();
+  const maybeYield=async(msg)=>{
+    if(Date.now()-lastYield<40)return token===optimalRatioToken;
+    progress(msg);
+    await new Promise(r=>setTimeout(r,0));
+    lastYield=Date.now();
+    return token===optimalRatioToken;
+  };
+  try{
+    applyGenCapToCurrentHeroes(rankGenCap());
+    const own=readSide(0);
+    const total=own.N.reduce((a,x)=>a+x,0);
+    if(total<=0){
+      if(progressEl)progressEl.innerHTML=
+        `<div class="ratio-box"><p class="note" style="text-align:left">兵士総数を入れてから探してね。</p></div>`;
+      return;
+    }
+    const signature=optimalRatioSignature(target,own);
+    const heroLabel=optimalRatioHeroLabel(target);
+    const baseSide=target==="best"
+      ?mergeComboSide(own,[0,1,2].map(k=>comboCandidateSide(
+          own,k,bestCombo.heroes[k],{tier:bestCombo.tier,excl:bestCombo.excl})))
+      :own;
+    const opps=STD_OPPONENTS.map(p=>stdOpponentSide(own,p));
+    const marginsOf=side=>opps.map(o=>evalSideMargin(side,o));
+    const currentMargins=marginsOf(baseSide);
+    const currentAvg=currentMargins.reduce((a,x)=>a+x,0)/opps.length;
+    const currentRatio=ratioState[0].slice();
+    const candidates=[];
+    for(let shield=30;shield<=70;shield++){
+      for(let spear=0;spear<=10;spear++){
+        const bow=100-shield-spear;
+        if(bow<20||bow>70)continue;
+        candidates.push([shield,spear,bow]);
+      }
+    }
+    let best=null;
+    for(let i=0;i<candidates.length;i++){
+      const ratio=candidates[i];
+      const side=Object.assign({},baseSide,{N:countsFromRatio(total,ratio)});
+      const margins=marginsOf(side);
+      const avg=margins.reduce((a,x)=>a+x,0)/opps.length;
+      const dist=ratio.reduce((a,x,k)=>a+Math.abs(x-currentRatio[k]),0);
+      if(!best||avg>best.avg+1e-9||
+         (Math.abs(avg-best.avg)<=1e-9&&dist<best.dist)){
+        best={ratio:ratio,avg:avg,margins:margins,dist:dist};
+      }
+      if(!(await maybeYield(
+        `比率を評価中… ${i+1}/${candidates.length}（${Math.round((i+1)/candidates.length*100)}%）`)))return;
+    }
+    /* 探索中に入力が変わっていたら、古い条件の結果は出さない */
+    if(signature!==optimalRatioSignature(target,readSide(0))){
+      if(progressEl)progressEl.innerHTML=
+        `<div class="ratio-box"><p class="note" style="text-align:left">入力が変わったので、もう一度探してね。</p></div>`;
+      return;
+    }
+    optimalRatio={target:target,ratio:best.ratio,avg:best.avg,
+      currentAvg:currentAvg,diff:best.avg-currentAvg,
+      margins:best.margins,wins:best.margins.filter(m=>m>0).length,
+      currentRatio:currentRatio,evaluated:candidates.length,
+      heroLabel:heroLabel,signature:signature,applied:false};
+    renderOptimalRatio();
+  }finally{
+    if(token===optimalRatioToken){
+      if(btn)btn.disabled=false;
+      const bb=document.getElementById("bestRatioBtn");
+      if(bb)bb.disabled=false;
+    }
+  }
+}
+function applyOptimalRatio(){
+  if(!optimalRatio||optimalRatio.target!=="current")return;
+  const r=optimalRatio;
+  if(setRatio(0,r.ratio,"none")===null)return;
+  saveOwnData();
+  /* 比率が変わると、旧比率で探した最強編成は前提がずれるので消す */
+  if(bestCombo){
+    bestCombo=null;
+    const bestEl=document.getElementById("bestComboResult");
+    if(bestEl)bestEl.innerHTML="";
+  }
+  r.applied=true;
+  r.currentRatio=r.ratio.slice();
+  renderHeroRanking();
+  optimalRatio=r;
+  optimalRatio.signature=optimalRatioSignature("current",readSide(0));
+  renderOptimalRatio();
 }
 function renderBestCombo(){
   const el=document.getElementById("bestComboResult");
@@ -2883,14 +3047,24 @@ function renderBestCombo(){
     +`現在の編成との差が数千人程度なら誤差の範囲だよ。持っていない英雄が入っていたら「持ってない」を押すと、外して探し直すね。</p>`;
   html+=`<button type="button" class="best-apply" onclick="applyBestCombo()"${b.applied?" disabled":""}>`
     +(b.applied?"✅ 現在の編成に反映済み":"この編成を現在の編成に反映する")+"</button>";
+  html+=`<div id="bestRatioResult"></div>`;
+  if(!optimalRatio||optimalRatio.target!=="best"){
+    html+=`<button type="button" class="ratio-search-inline" id="bestRatioBtn" `
+      +`onclick="searchOptimalRatio('best')">⭐ この最強編成の一番良い比率も探す</button>`;
+  }
   html+=`</div>`;
   el.innerHTML=html;
+  renderOptimalRatio();
 }
 async function searchBestCombo(){
   const btn=document.getElementById("bestComboBtn");
   const el=document.getElementById("bestComboResult");
   if(!el)return;
   const token=++bestSearchToken;
+  if(optimalRatio&&optimalRatio.target==="best"){
+    optimalRatio=null;
+    optimalRatioToken++;
+  }
   if(btn)btn.disabled=true;
   const progress=(msg)=>{el.innerHTML=`<div class="best-box"><p class="note" style="text-align:left">👑 ${msg}</p></div>`;};
   progress("最強編成を探しているよ…");
@@ -2967,9 +3141,11 @@ async function searchBestCombo(){
     if(btn&&token===bestSearchToken)btn.disabled=false;
   }
 }
-function applyBestCombo(){
+function applyBestCombo(withRatio){
   if(!bestCombo)return;
   const b=bestCombo;
+  const ratioResult=withRatio&&optimalRatio&&optimalRatio.target==="best"
+    ?optimalRatio:null;
   for(let k=0;k<3;k++){
     document.getElementById("h0"+SLOT_KEY[k]).value=b.heroes[k];
     onHeroChange(0,k);
@@ -2980,13 +3156,25 @@ function applyBestCombo(){
     document.getElementById("x0"+SLOT_KEY[k]).value=String(b.excl);
     onExclChange(0,k);
   }
+  if(ratioResult)setRatio(0,ratioResult.ratio,"none");
   if(typeof refreshHeroCards==="function")refreshHeroCards();
   saveOwnData();
   b.applied=true;
   renderHeroRanking();
   bestCombo=b;
   bestComboSig=bestComboSignature(readSide(0),rankPremiseTierExcl(0),rankGenCap());
+  if(ratioResult){
+    ratioResult.applied=true;
+    ratioResult.currentRatio=ratioResult.ratio.slice();
+    optimalRatio=ratioResult;
+    optimalRatio.signature=optimalRatioSignature("best",readSide(0));
+  }else if(optimalRatio&&optimalRatio.target==="current"){
+    /* 編成が変わったので、旧編成で探した比率結果は消す */
+    optimalRatio=null;
+    optimalRatioToken++;
+  }
   renderBestCombo();
+  renderOptimalRatio();
 }
 function renderHeroRanking(){
   const el=document.getElementById("rankResult");
@@ -3010,6 +3198,11 @@ function renderHeroRanking(){
     bestCombo=null;
     const bestEl=document.getElementById("bestComboResult");
     if(bestEl)bestEl.innerHTML="";
+  }
+  if(optimalRatio&&optimalRatio.signature!==
+      optimalRatioSignature(optimalRatio.target,own)){
+    optimalRatio=null;
+    optimalRatioToken++;
   }
   const rows=heroesWithinGenCap(k,genCap).filter(hero=>!isNotOwned(hero)).map(hero=>{
     let margins;
@@ -3048,32 +3241,7 @@ function renderHeroRanking(){
   }
   html+=`<p class="note" style="text-align:left">差が数千人程度なら誤差の範囲で、順位を鵜呑みにしないでね。1万〜数万人離れて初めて意味のある差だよ。持っていない英雄は「持ってない」を押すと候補から外れるよ。</p>`;
   el.innerHTML=html;
-  const ratioEl=document.getElementById("rankRatio");
-  if(ratioEl)ratioEl.innerHTML="";
-}
-function computeStdOptimalRatio(){
-  const el=document.getElementById("rankRatio");
-  if(!el)return;
-  const own=readSide(0);
-  const total=own.N.reduce((a,x)=>a+x,0);
-  const opps=STD_OPPONENTS.map(p=>stdOpponentSide(own,p));
-  const avgMargin=side=>opps.reduce((a,o)=>a+evalSideMargin(side,o),0)/opps.length;
-  const curAvg=avgMargin(own);
-  let best=null;
-  for(let shield=30;shield<=64;shield+=2){
-    for(const spear of [0,2,5,10,15,20]){
-      const bow=100-shield-spear;
-      if(bow<10)continue;
-      const side=Object.assign({},own,{N:countsFromRatio(total,[shield,spear,bow])});
-      const avg=avgMargin(side);
-      if(!best||avg>best.avg)best={ratio:[shield,spear,bow],avg:avg};
-    }
-  }
-  if(!best){el.innerHTML="";return;}
-  el.innerHTML=`<p class="note" style="text-align:left">⭐ 比率の目安（標準相手5種の平均、盾2%刻み・槍は代表値で探索）：`
-    +`<b>盾${best.ratio[0]} / 槍${best.ratio[1]} / 弓${best.ratio[2]}</b>`
-    +` で平均生存差 ${fmtDiffCompact(best.avg)}人（今の比率より ${fmtDiffCompact(best.avg-curAvg)}人）。`
-    +`最適比率は尖った山になりやすいから、数%ずらした所も大差ないことが多いよ。目安として使ってね。</p>`;
+  renderOptimalRatio();
 }
 /* 入力変更時の再計算はランキング表示に差し替える（本体の予測画面は出さない） */
 function runSim(){renderHeroRanking();}
