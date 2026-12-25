@@ -286,13 +286,36 @@
   <h2>📝 数値の写し方</h2>
   <p class="note" style="text-align:left;line-height:1.8">
   ステータス入力はスクショ読み込みが基本だよ。下の「自分の編成」の一番上にある大きなボタンから、野獣SS（<strong>ペットをオンにした状態</strong>で撮ったもの）を選ぶと、追加ステータス（盾・槍・弓の攻撃力・防御力・殺傷力・HP）を自動で読み取るよ。確認表で数値を見比べて「反映して保存」を押すだけだね。手入力欄は読み取り結果の確認・修正用に畳んで置いてあるよ。<br>
-  英雄は各枠（盾・槍・弓）の英雄名、星、専用Lvを合わせる。兵種Lv（T10/T11/T12）とFC（火晶レベル）も兵種ごとに合わせる。兵数は出征する人数で、総兵数と比率から自動で割り振られるよ。
+  英雄は各枠（盾・槍・弓）の英雄名、星、専用Lvを合わせる。兵種Lv（T10/T11/T12）とFC（火晶レベル）も兵種ごとに合わせる。<br>
+  <strong>兵士総数は野獣SSからは読み取れないので、自分で手入力してね。</strong>実戦で出征する兵数に合わせると、比率から各兵種へ自動で割り振られるよ。
   </p>
+  <div class="rank-premise">
+    <label for="rankGenMax">世代フィルター</label>
+    <select id="rankGenMax" onchange="onRankGenChange()">
+      <option value="0" selected>全世代</option>
+      <option value="14">第14世代まで</option>
+      <option value="13">第13世代まで</option>
+      <option value="12">第12世代まで</option>
+      <option value="11">第11世代まで</option>
+      <option value="10">第10世代まで</option>
+      <option value="9">第9世代まで</option>
+      <option value="8">第8世代まで</option>
+      <option value="7">第7世代まで</option>
+      <option value="6">第6世代まで</option>
+      <option value="5">第5世代まで</option>
+      <option value="4">第4世代まで</option>
+      <option value="3">第3世代まで</option>
+      <option value="2">第2世代まで</option>
+      <option value="1">第1世代まで</option>
+    </select>
+  </div>
+  <p class="note" id="genCapNote" style="text-align:left;line-height:1.8">世代フィルターは現在の英雄選びにも候補ランキングにも効くよ。世代を下げて現在の英雄が世代外になったら、その枠で選べる一番新しい世代の英雄へ自動で寄せるね。</p>
 </div>
 <div class="panel side0">
   <h2><span class="side-dot dot0"></span><span id="sideTitle0">自分の編成</span></h2>
   <div class="row"><label>名前</label><input type="text" id="name0" value="" placeholder="あなたの名前" oninput="updateSideTitles()">
   <label>総兵数</label><input type="number" id="total0" value="180000" min="0" step="1" oninput="onTotalInput(0)" onchange="onTotalInput(0,true)"></div>
+  <p class="note" style="text-align:left">⚠ 兵士総数は野獣SSからは読み取れないので手入力してね。実戦の出征兵数に合わせるのが目安だよ。</p>
   <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" onclick="saveOwnData()">💾 自分のデータを保存</button><button type="button" onclick="clearOwnData()">🗑 保存を消去</button><span id="ownSaveNote" style="font-size:12px;color:#a9bfd8"></span></div>
     <div class="ocrbox">
       <div class="ocr-title">📷 まずスクショでステータスを読み込む</div>
@@ -520,24 +543,6 @@
       <option value="10">専用Lv10</option>
     </select>
     <button type="button" onclick="matchCurrentPremise()">現在の星・専用に合わせる</button>
-    <label for="rankGenMax">世代フィルター</label>
-    <select id="rankGenMax" onchange="onRankGenChange()">
-      <option value="0" selected>全世代</option>
-      <option value="14">第14世代まで</option>
-      <option value="13">第13世代まで</option>
-      <option value="12">第12世代まで</option>
-      <option value="11">第11世代まで</option>
-      <option value="10">第10世代まで</option>
-      <option value="9">第9世代まで</option>
-      <option value="8">第8世代まで</option>
-      <option value="7">第7世代まで</option>
-      <option value="6">第6世代まで</option>
-      <option value="5">第5世代まで</option>
-      <option value="4">第4世代まで</option>
-      <option value="3">第3世代まで</option>
-      <option value="2">第2世代まで</option>
-      <option value="1">第1世代まで</option>
-    </select>
   </div>
   <div id="rankResult"></div>
   <div id="rankRatio"></div>
@@ -2658,10 +2663,56 @@ function rankGenCap(){
   const cap=sel?parseInt(sel.value,10)||0:0;
   return cap>0?cap:0;
 }
+let genCapAdjustNote="";
+function heroesWithinGenCap(k,cap){
+  return HERO_SLOTS[k].filter(h=>!cap||(HERO_GEN_ALL[h]||99)<=cap);
+}
+function applyGenCapToCurrentHeroes(cap){
+  const changes=[];
+  for(let k=0;k<3;k++){
+    const sel=document.getElementById("h0"+SLOT_KEY[k]);
+    if(sel&&sel.options){
+      for(const o of sel.options)o.disabled=!!cap&&(HERO_GEN_ALL[o.value]||99)>cap;
+    }
+    const cur=heroState[0][k];
+    if(!cap||(HERO_GEN_ALL[cur]||99)<=cap)continue;
+    const allowed=heroesWithinGenCap(k,cap);
+    if(!allowed.length)continue;
+    const newest=Math.max(...allowed.map(h=>HERO_GEN_ALL[h]||0));
+    const next=allowed.find(h=>(HERO_GEN_ALL[h]||0)===newest);
+    if(sel)sel.value=next;
+    onHeroChange(0,k);
+    changes.push(TROOP_LABEL[k]+"枠: "+(HERO_JA[cur]||cur)+" → "+(HERO_JA[next]||next));
+  }
+  if(changes.length){
+    genCapAdjustNote="世代フィルターに合わせて現在の英雄を自動で寄せたよ（"+changes.join("、")+"）。世代を戻しても元の英雄には自動では戻らないので、必要なら選び直してね。";
+    if(typeof refreshHeroCards==="function")refreshHeroCards();
+  }
+  const note=document.getElementById("genCapNote");
+  if(note){
+    note.textContent=genCapAdjustNote||
+      "世代フィルターは現在の英雄選びにも候補ランキングにも効くよ。世代を下げて現在の英雄が世代外になったら、その枠で選べる一番新しい世代の英雄へ自動で寄せるね。";
+  }
+  return changes;
+}
 function onRankGenChange(){
   const sel=document.getElementById("rankGenMax");
   try{ if(sel)localStorage.setItem(RANK_GEN_KEY,sel.value); }catch(e){}
+  genCapAdjustNote="";
+  applyGenCapToCurrentHeroes(rankGenCap());
   renderHeroRanking();
+}
+/* 現在の英雄ピッカーにも世代フィルターを効かせる（配布版は自分側だけ） */
+function openPicker(s,k){
+  pickerTarget=[s,k];
+  const cur=document.getElementById("h"+s+SLOT_KEY[k]).value;
+  const cap=s===0?rankGenCap():0;
+  if(s===0)applyGenCapToCurrentHeroes(cap);
+  const heroes=s===0?heroesWithinGenCap(k,cap):HERO_SLOTS[k];
+  document.getElementById("pickerTitle").textContent=(s===0?"自分":"相手")+"の"+TROOP_LABEL[k]+"英雄を選ぶ"+(cap?"（第"+cap+"世代まで）":"");
+  document.getElementById("pickerGrid").innerHTML=heroes.map(h=>
+    `<button type="button" class="pick${h===cur?" on":""}" onclick="pickHero('${h}')">${heroIconHTML(h)}<div class="hname">${esc(HERO_JA[h]||h)}</div>${heroBadgesHTML(h,k)}</button>`).join("");
+  document.getElementById("picker").style.display="flex";
 }
 function stdOpponentSide(own,preset){
   const total=own.N.reduce((a,x)=>a+x,0);
@@ -2718,6 +2769,7 @@ function renderHeroRanking(){
     const btn=document.getElementById("rankSlot"+k);
     if(btn&&btn.classList)btn.classList.toggle("on",k===rankSlot);
   }
+  applyGenCapToCurrentHeroes(rankGenCap());
   const own=readSide(0);
   const opps=STD_OPPONENTS.map(p=>stdOpponentSide(own,p));
   const baseMargins=opps.map(o=>evalSideMargin(own,o));
@@ -2727,8 +2779,7 @@ function renderHeroRanking(){
   const premise=rankPremiseTierExcl(k);
   const baseInfo={hero:curHero,tier:starTier[0][k],excl:exclLevel[0][k],side:own};
   const genCap=rankGenCap();
-  const rows=HERO_SLOTS[k].filter(hero=>
-    !genCap||(HERO_GEN_ALL[hero]||99)<=genCap||hero===curHero).map(hero=>{
+  const rows=heroesWithinGenCap(k,genCap).map(hero=>{
     let margins;
     if(hero===curHero&&premise.tier===baseInfo.tier&&premise.excl===baseInfo.excl){
       margins=baseMargins;
@@ -2743,8 +2794,7 @@ function renderHeroRanking(){
             outGen:!!genCap&&(HERO_GEN_ALL[hero]||99)>genCap};
   }).sort((a,b)=>b.diff-a.diff);
   const curJa=HERO_JA[curHero]||curHero;
-  const curOutGen=!!genCap&&(HERO_GEN_ALL[curHero]||99)>genCap;
-  const genNote=genCap?`世代フィルターで第${genCap}世代までの英雄だけ表示中（${rows.length}人${curOutGen?"、現在の"+esc(curJa)+"は世代外だけど現在行として表示":""}）。`:"";
+  const genNote=genCap?`世代フィルターで第${genCap}世代までの英雄だけ表示中（${rows.length}人）。現在の英雄選びも同じ世代までに限られるよ。`:"";
   let html=`<p class="note" style="text-align:left">現在の${TROOP_LABEL[k]}枠は <b>${esc(curJa)}</b>（${starLabel(baseInfo.tier)}・専用Lv${baseInfo.excl}）。候補は${premise.label}で計算したよ。「現在比」は標準相手5種の平均生存差が今の編成からどれだけ増減するかだよ。${genNote}</p>`;
   html+=`<div class="rank-chips">`+STD_OPPONENTS.map((p,i)=>
     `<span class="rank-chip">${p.name} ${p.ratio.join("/")}：${fmtDiffCompact(baseMargins[i])}人</span>`).join("")+`</div>`;
@@ -2753,7 +2803,7 @@ function renderHeroRanking(){
   rows.forEach((r,i)=>{
     const cls=r.diff>0.5?"rank-diff-pos":(r.diff<-0.5?"rank-diff-neg":"");
     html+=`<tr${r.cur?' class="cur"':""}><td>${i+1}</td>`
-      +`<td>${heroIconHTML(r.hero)} ${esc(HERO_JA[r.hero]||r.hero)}（${r.gen}世代）${r.cur?(r.outGen?" ←現在（世代外）":" ←現在"):""}</td>`
+      +`<td>${heroIconHTML(r.hero)} ${esc(HERO_JA[r.hero]||r.hero)}（${r.gen}世代）${r.cur?" ←現在":""}</td>`
       +`<td class="${cls}">${fmtDiffCompact(r.diff)}人</td><td>${r.wins}/5</td></tr>`;
   });
   html+=`</table>`;
