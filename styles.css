@@ -2653,3 +2653,71 @@
   .roster-row:not(.owned) select {
     opacity: .4
   }
+
+  /* ---- Mobile Modal Fix (iOS Safari / iPhone Safe Area) ---- */
+  .picker {
+    height: 100vh;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+  }
+  .picker-box {
+    max-height: 84vh;
+    max-height: 84dvh;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .picker-head {
+    position: sticky;
+    top: -14px;
+    z-index: 5;
+    background: #10233f;
+    padding: 6px 0 8px;
+    margin: -6px 0 8px;
+    flex-shrink: 0;
+  }
+  .picker-head button.picker-close-btn {
+    width: auto;
+    height: 36px;
+    border-radius: 999px;
+    padding: 0 13px;
+    font-size: 13px;
+    font-weight: 800;
+    background: #224673;
+    border: 1px solid rgba(126, 178, 225, .45);
+    white-space: nowrap;
+  }
+  .roster-modal-box {
+    max-height: 86vh;
+    max-height: 86dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .roster-modal-top {
+    flex-shrink: 0;
+  }
+  .roster-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .roster-modal-foot {
+    flex-shrink: 0;
+    padding-top: 10px;
+    margin-top: 8px;
+    border-top: 1px solid rgba(126, 178, 225, .25);
+  }
+  .roster-done-btn {
+    width: 100%;
+    min-height: 46px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2e9a5b, #1d7040);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }

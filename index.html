@@ -316,14 +316,14 @@
 
 <div id="picker" class="picker" style="display:none" onclick="if(event.target===this)closePicker()">
   <div class="picker-box">
-    <div class="picker-head"><span id="pickerTitle"></span><button type="button" onclick="closePicker()">✕</button></div>
+    <div class="picker-head"><span id="pickerTitle"></span><button type="button" class="picker-close-btn" onclick="closePicker()">✕ 閉じる</button></div>
     <div id="pickerGrid" class="picker-grid"></div>
   </div>
 </div>
 
 <div id="rosterModal" class="picker" style="display:none" onclick="if(event.target===this)closeRosterModal()">
   <div class="picker-box roster-modal-box">
-    <div class="picker-head"><span>📋 手持ち英雄の育成登録</span><button type="button" onclick="closeRosterModal()">✕</button></div>
+    <div class="picker-head"><span>📋 手持ち英雄の育成登録</span><button type="button" class="picker-close-btn" onclick="closeRosterModal()">✕ 閉じる</button></div>
     <div class="roster-modal-top">
       <div class="rank-tabs compact-tabs">
         <button type="button" id="rosterTab0" onclick="setRosterTab(0)">盾</button>
@@ -333,6 +333,9 @@
       <button type="button" class="btn-chip save" onclick="importCurrentHeroesToRoster()">＋ 現在の3人を取込</button>
     </div>
     <div id="rosterList" class="roster-list"></div>
+    <div class="roster-modal-foot">
+      <button type="button" class="roster-done-btn" onclick="closeRosterModal()">✅ 登録完了して戻る</button>
+    </div>
   </div>
 </div>
 
