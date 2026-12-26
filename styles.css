@@ -2721,3 +2721,5 @@
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
+  .sec-label { font-size: 13px; font-weight: 800; color: #cfe6ff; margin: 12px 0 2px; }
+  .sec-hint { margin: 0 0 6px; text-align: left; }
