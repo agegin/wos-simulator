@@ -624,7 +624,7 @@ async function searchBestCombo(){
     bestCombo={heroes:best.heroes,avg:best.avg,diff:best.avg-baseAvg,
       margins:margins,wins:margins.filter(m=>m>0).length,
       tier:bestTiers[0],excl:bestExcls[0],tiers:bestTiers,excls:bestExcls,
-      premiseLabel:rosterMode?"手持ち育成":"候補は"+premise.label,
+      premiseLabel:rosterMode?"自分の手持ち":"候補は"+premise.label,
       genCap:genCap,counts:lists.map(l=>l.length),
       totalCombos:totalCombos,evaluated:combos.length,exact:exact,
       excludedCount:loadNotOwned().size,applied:false};
@@ -718,7 +718,7 @@ function renderHeroRanking(){
   const curJa=HERO_JA[curHero]||curHero;
   const genTag=genCap?`・〜G${genCap}`:"";
   const exclTag=loadNotOwned().size?`・除外${loadNotOwned().size}人`:"";
-  const modeLabel=rosterMode?`手持ち育成（${rosterOwnedCount()}人）`:premise.label;
+  const modeLabel=rosterMode?`自分の手持ち（${rosterOwnedCount()}人）`:premise.label;
   let html=`<div class="rank-summary">現在：<b>${esc(curJa)}</b>（${starLabel(baseInfo.tier)}/専用${baseInfo.excl}）｜比較：${modeLabel}${genTag}${exclTag}</div>`;
   html+=oppChipsHTML(baseMargins,baseAvg);
   if(!rows.length){
