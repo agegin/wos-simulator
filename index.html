@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261226a">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -105,10 +105,10 @@
   <div class="ratiobox" id="ratiobox0">
     <div class="ratio-head"><span>兵種比率（1%刻み）</span><span class="rsum" id="ratiosum0">合計100%</span></div>
     <div class="ratio-presets" role="group" aria-label="比率プリセット">
-      <button type="button" onclick="applyRatioPreset(50,10,40)">50/10/40</button>
-      <button type="button" onclick="applyRatioPreset(50,20,30)">50/20/30</button>
-      <button type="button" onclick="applyRatioPreset(60,10,30)">60/10/30</button>
-      <button type="button" onclick="applyRatioPreset(40,20,40)">40/20/40</button>
+      <button type="button" onclick="setRatio(0,[50,10,40],'now');if(typeof showToast==='function')showToast('比率を 50/10/40 に変更しました')">50/10/40</button>
+      <button type="button" onclick="setRatio(0,[50,20,30],'now');if(typeof showToast==='function')showToast('比率を 50/20/30 に変更しました')">50/20/30</button>
+      <button type="button" onclick="setRatio(0,[60,10,30],'now');if(typeof showToast==='function')showToast('比率を 60/10/30 に変更しました')">60/10/30</button>
+      <button type="button" onclick="setRatio(0,[40,20,40],'now');if(typeof showToast==='function')showToast('比率を 40/20/40 に変更しました')">40/20/40</button>
     </div>
     <div class="ratio-row">
       <div class="ratio-top"><span class="tbadge t0">盾</span><span class="tname">盾兵</span><span class="ratiopct rp0"><input type="number" id="r0s" value="50" min="0" max="100" step="1" inputmode="numeric" aria-label="盾兵の比率パーセント" onchange="onRatioNumber(0,0,this.value)">%</span><span class="ration"><input type="number" id="n0s" value="90000" min="0" step="1" inputmode="numeric" aria-label="盾兵の人数" oninput="onTroopCountInput(0)" onchange="onTroopCountInput(0,true)">人</span></div>
@@ -359,10 +359,10 @@
   </div>
 </div>
 
-<script src="icons.js"></script>
-<script src="engine.js"></script>
-<script src="ui.js"></script>
-<script src="ocr.js"></script>
-<script src="ranking.js"></script>
+<script src="icons.js?v=20261226a"></script>
+<script src="engine.js?v=20261226a"></script>
+<script src="ui.js?v=20261226a"></script>
+<script src="ocr.js?v=20261226a"></script>
+<script src="ranking.js?v=20261226a"></script>
 </body>
 </html>
