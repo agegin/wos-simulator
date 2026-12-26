@@ -542,6 +542,7 @@ function renderBestCombo(){
   html+=`</div>`;
   el.innerHTML=html;
   renderOptimalRatio();
+  updateGuideCard();
 }
 async function searchBestCombo(){
   const btn=document.getElementById("bestComboBtn");
@@ -770,13 +771,77 @@ function renderHeroRanking(){
   el.innerHTML=html;
   renderOptimalRatio();
 }
+/* ---- 初回ガイド・プリセット・自動保存・手持ち自動同期 ---- */
+const GUIDE_DONE_KEY="wosSimDistGuideDoneV1";
+let initComplete=false;
+let autoSaveTimer=null;
+function updateGuideCard(){
+  const card=document.getElementById("guideCard");
+  if(!card)return;
+  let dismissed=false;
+  try{dismissed=localStorage.getItem(GUIDE_DONE_KEY)==="1";}catch(e){}
+  if(dismissed){card.hidden=true;return;}
+  card.hidden=false;
+  const s1=!!ownBase||!!loadSavedOwnData();
+  const s2=rosterOwnedCount()>0;
+  const s3=!!bestCombo;
+  [[1,s1],[2,s2],[3,s3]].forEach(([n,ok])=>{
+    const b=document.getElementById("gStep"+n);
+    if(!b)return;
+    b.classList.toggle("done",ok);
+    const ico=b.querySelector(".g-ico");
+    if(ico)ico.textContent=ok?"✓":String(n);
+  });
+}
+function dismissGuide(){
+  try{localStorage.setItem(GUIDE_DONE_KEY,"1");}catch(e){}
+  const card=document.getElementById("guideCard");
+  if(card)card.hidden=true;
+}
+function applyRatioPreset(s,p,b){
+  setRatio(0,[s,p,b],"now");
+  showToast(`比率を ${s}/${p}/${b} に変更しました`);
+}
+function scheduleAutoSave(){
+  if(!initComplete)return;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer=setTimeout(()=>{
+    try{saveOwnData();}catch(e){}
+    updateGuideCard();
+  },250);
+}
+function syncSlotToRoster(k){
+  const h=heroState[0][k];
+  const r=loadRoster();
+  if(r[h]&&r[h].owned){
+    r[h].tier=starTier[0][k];
+    r[h].excl=exclLevel[0][k];
+    saveRoster();
+  }
+}
 /* 入力変更時の再計算はランキング表示に差し替える（本体の予測画面は出さない） */
-function runSim(){renderHeroRanking();}
+function runSim(){
+  renderHeroRanking();
+  scheduleAutoSave();
+  updateGuideCard();
+}
 (function init(){
   try{
     renderHeroes(); renderStars(); renderExcl(); renderBaseStars();
     restoreRosterMode(); updateRosterUI();
-    updateMyDataLabels(); hideReplaceChooser(); updateSideTitles(); loadStoredBase(); restoreSavedOwnData(); updateSideTitles(); syncRatioControls(0,true); syncRatioControls(1,true); refreshHeroCards(); runSim();
+    updateMyDataLabels(); hideReplaceChooser(); updateSideTitles(); loadStoredBase(); restoreSavedOwnData(); updateSideTitles(); syncRatioControls(0,true); syncRatioControls(1,true); refreshHeroCards();
+    for(let k=0;k<3;k++){
+      const sk=SLOT_KEY[k];
+      ["st0"+sk,"x0"+sk].forEach(id=>{
+        const el=document.getElementById(id);
+        if(el)el.addEventListener("change",()=>{syncSlotToRoster(k);});
+      });
+    }
+    const side0=document.querySelector(".panel.side0");
+    if(side0)side0.addEventListener("change",scheduleAutoSave);
+    runSim();
+    initComplete=true;
+    updateGuideCard();
   }finally{
     if(document.documentElement&&document.documentElement.classList)document.documentElement.classList.add("ready");
   }

@@ -16,6 +16,17 @@
     <summary>ⓘ 使い方・精度の注意（的中80.1%）</summary>
     <p class="note">標準相手5種に対する相対比較ツールです（的中113/141戦・平均誤差約31,238人）。均等33%・T10同士・槍同士はばらつきが大きめ。接戦は五分目安で見てください。</p>
   </details>
+  <div id="guideCard" class="guide-card" hidden>
+    <div class="guide-head">
+      <span>👋 はじめての3ステップ</span>
+      <button type="button" class="guide-close" onclick="dismissGuide()" aria-label="ガイドを閉じる">✕</button>
+    </div>
+    <div class="guide-steps">
+      <button type="button" id="gStep1" class="guide-step" onclick="document.getElementById('ocrFile').click()"><span class="g-ico">1</span><span>野獣SS読込</span></button>
+      <button type="button" id="gStep2" class="guide-step" onclick="openRosterModal()"><span class="g-ico">2</span><span>手持ち登録</span></button>
+      <button type="button" id="gStep3" class="guide-step" onclick="scrollToId('rankpanel');searchBestCombo()"><span class="g-ico">3</span><span>最強編成</span></button>
+    </div>
+  </div>
 </header>
 
 <div class="quickbar">
@@ -93,6 +104,12 @@
   </div>
   <div class="ratiobox" id="ratiobox0">
     <div class="ratio-head"><span>兵種比率（1%刻み）</span><span class="rsum" id="ratiosum0">合計100%</span></div>
+    <div class="ratio-presets" role="group" aria-label="比率プリセット">
+      <button type="button" onclick="applyRatioPreset(50,10,40)">50/10/40</button>
+      <button type="button" onclick="applyRatioPreset(50,20,30)">50/20/30</button>
+      <button type="button" onclick="applyRatioPreset(60,10,30)">60/10/30</button>
+      <button type="button" onclick="applyRatioPreset(40,20,40)">40/20/40</button>
+    </div>
     <div class="ratio-row">
       <div class="ratio-top"><span class="tbadge t0">盾</span><span class="tname">盾兵</span><span class="ratiopct rp0"><input type="number" id="r0s" value="50" min="0" max="100" step="1" inputmode="numeric" aria-label="盾兵の比率パーセント" onchange="onRatioNumber(0,0,this.value)">%</span><span class="ration"><input type="number" id="n0s" value="90000" min="0" step="1" inputmode="numeric" aria-label="盾兵の人数" oninput="onTroopCountInput(0)" onchange="onTroopCountInput(0,true)">人</span></div>
       <div class="ratio-sliderrow"><button type="button" class="stepbtn" onclick="stepRatio(0,0,-1)" aria-label="盾兵を1%減らす">−</button><input type="range" class="ratioslider rs0" id="slider0s" min="0" max="100" step="1" value="50" aria-label="盾兵の比率スライダー" oninput="onRatioSlider(0,0,this.value)"><button type="button" class="stepbtn" onclick="stepRatio(0,0,1)" aria-label="盾兵を1%増やす">＋</button></div>
