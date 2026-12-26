@@ -363,8 +363,11 @@ function optimalRatioSignature(target,own){
     cur:[heroState[0],starTier[0],exclLevel[0]]});
 }
 function optimalRatioHeroLabel(target){
-  const heroes=target==="best"&&bestCombo?bestCombo.heroes:heroState[0];
-  return heroes.map(h=>HERO_JA[h]||h).join(" / ");
+  const isBest=target==="best"&&bestCombo;
+  const heroes=isBest?bestCombo.heroes:heroState[0];
+  const tiers=isBest?(bestCombo.tiers||[bestCombo.tier,bestCombo.tier,bestCombo.tier]):starTier[0];
+  const excls=isBest?(bestCombo.excls||[bestCombo.excl,bestCombo.excl,bestCombo.excl]):exclLevel[0];
+  return heroes.map((h,k)=>`${HERO_JA[h]||h}(${starLabel(tiers[k])}/専${excls[k]})`).join(" / ");
 }
 function renderOptimalRatio(){
   const currentEl=document.getElementById("rankRatio");
@@ -435,7 +438,7 @@ async function searchOptimalRatio(target){
       ?mergeComboSide(own,[0,1,2].map(k=>comboCandidateSide(
           own,k,bestCombo.heroes[k],{tier:(bestCombo.tiers?bestCombo.tiers[k]:bestCombo.tier),excl:(bestCombo.excls?bestCombo.excls[k]:bestCombo.excl)})))
       :own;
-    const opps=STD_OPPONENTS.map(p=>stdOpponentSide(own,p));
+    const opps=STD_OPPONENTS.map(p=>stdOpponentSide(baseSide,p));
     const marginsOf=side=>opps.map(o=>evalSideMargin(side,o));
     const currentMargins=marginsOf(baseSide);
     const currentAvg=currentMargins.reduce((a,x)=>a+x,0)/opps.length;
