@@ -671,6 +671,32 @@ function applyBestCombo(withRatio){
   renderBestCombo();
   renderOptimalRatio();
 }
+function showToast(msg){
+  let t=document.getElementById("simToast");
+  if(!t){
+    t=document.createElement("div");
+    t.id="simToast";
+    t.className="sim-toast";
+    document.body.appendChild(t);
+  }
+  t.textContent=msg;
+  t.classList.add("show");
+  clearTimeout(t._tm);
+  t._tm=setTimeout(()=>t.classList.remove("show"),2000);
+}
+function selectHeroFromRanking(hero,tier,excl){
+  const k=rankSlot;
+  document.getElementById("h0"+SLOT_KEY[k]).value=hero;
+  onHeroChange(0,k);
+  document.getElementById("st0"+SLOT_KEY[k]).value=String(tier/6);
+  onStarChange(0,k);
+  document.getElementById("x0"+SLOT_KEY[k]).value=String(excl);
+  onExclChange(0,k);
+  if(typeof refreshHeroCards==="function")refreshHeroCards();
+  saveOwnData();
+  renderHeroRanking();
+  showToast(`${TROOP_LABEL[k]}枠を ${HERO_JA[hero]||hero}（${starLabel(tier)}/専${excl}）に変更しました`);
+}
 function renderHeroRanking(){
   const el=document.getElementById("rankResult");
   if(!el)return;
@@ -725,6 +751,7 @@ function renderHeroRanking(){
     html+=`<p class="note">${rosterMode?"この枠の手持ち登録がありません。「📋 手持ち登録」から所持英雄を追加してください。":"候補がありません（世代上限や除外を見直してください）。"}</p>`;
   }else{
     const maxAbs=Math.max(1,...rows.map(r=>Math.abs(r.diff)));
+    html+=`<div class="note rank-tap-hint">💡 行をタップすると、その英雄を今の編成に切り替えられます</div>`;
     html+=`<table class="rank-table"><tr><th>#</th><th>${TROOP_LABEL[k]}英雄</th><th>現在比</th><th>勝</th><th>除外</th></tr>`;
     rows.forEach((r,i)=>{
       const cls=r.diff>0.5?"rank-diff-pos":(r.diff<-0.5?"rank-diff-neg":"");
@@ -732,11 +759,11 @@ function renderHeroRanking(){
       const barCls=r.diff>=0?"pos":"neg";
       const rankCls=i===0?" top1":(i===1?" top2":(i===2?" top3":""));
       const subBuild=rosterMode?`<span class="rank-gen-tag">${starLabel(r.tier)}/専${r.excl}</span>`:"";
-      html+=`<tr${r.cur?' class="cur"':""}><td><span class="rank-num${rankCls}">${i+1}</span></td>`
+      html+=`<tr class="rank-row-tap${r.cur?" cur":""}" onclick="selectHeroFromRanking('${r.hero}',${r.tier},${r.excl})"><td><span class="rank-num${rankCls}">${i+1}</span></td>`
         +`<td><div class="rank-hero-cell">${heroIconHTML(r.hero)}<div class="rank-hero-meta"><span class="rank-hero-name">${esc(HERO_JA[r.hero]||r.hero)}</span><span class="rank-hero-sub"><span class="rank-gen-tag">G${r.gen||"?"}</span>${subBuild}${r.cur?'<span class="rank-cur-tag">現在</span>':""}</span></div></div></td>`
         +`<td class="${cls}"><div class="rank-diff-wrap"><span>${fmtDiffCompact(r.diff)}</span><div class="rank-diff-bar"><div class="rank-diff-fill ${barCls}" style="width:${barPct}%"></div></div></div></td>`
         +`<td><span class="rank-wins-pill">${r.wins}/5</span></td>`
-        +`<td><button type="button" class="not-owned-btn icon-x" title="持ってない（候補から除外）" aria-label="${esc(HERO_JA[r.hero]||r.hero)}を除外" onclick="markNotOwned('${r.hero}',false)">✕</button></td></tr>`;
+        +`<td><button type="button" class="not-owned-btn icon-x" title="持ってない（候補から除外）" aria-label="${esc(HERO_JA[r.hero]||r.hero)}を除外" onclick="event.stopPropagation();markNotOwned('${r.hero}',false)">✕</button></td></tr>`;
     });
     html+=`</table>`;
   }
