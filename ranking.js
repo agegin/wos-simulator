@@ -369,6 +369,15 @@ function optimalRatioHeroLabel(target){
   const excls=isBest?(bestCombo.excls||[bestCombo.excl,bestCombo.excl,bestCombo.excl]):exclLevel[0];
   return heroes.map((h,k)=>`${HERO_JA[h]||h}(${starLabel(tiers[k])}/専${excls[k]})`).join(" / ");
 }
+function oppChipsHTML(margins,avg){
+  let h=`<div class="note" style="text-align:left;margin-top:6px">相手タイプ別の結果（＋なら自分の勝ち読み）：</div><div class="rank-chips">`;
+  h+=STD_OPPONENTS.map((p,i)=>{
+    const c=margins[i]>0.5?" pos":(margins[i]<-0.5?" neg":"");
+    return `<span class="rank-chip${c}">vs ${p.name}(${p.ratio.join("/")})：${fmtDiffCompact(margins[i])}人</span>`;
+  }).join("");
+  if(typeof avg==="number")h+=`<span class="rank-chip avg">平均 ${fmtDiffCompact(avg)}人</span>`;
+  return h+`</div>`;
+}
 function renderOptimalRatio(){
   const currentEl=document.getElementById("rankRatio");
   const bestEl=document.getElementById("bestRatioResult");
@@ -389,8 +398,7 @@ function renderOptimalRatio(){
   html+=`<div class="ratio-big">盾${r.ratio[0]}％ / 槍${r.ratio[1]}％ / 弓${r.ratio[2]}％</div>`;
   html+=`<p class="note" style="text-align:left">標準相手5種の平均生存差 <b>${fmtDiffCompact(r.avg)}人</b>`
     +`（探した時点の比率 ${r.currentRatio.join("/")} より <b>${fmtDiffCompact(r.diff)}人</b>、勝ち読み ${r.wins}/5）。</p>`;
-  html+=`<div class="rank-chips">`+STD_OPPONENTS.map((p,i)=>
-    `<span class="rank-chip">${p.name} ${p.ratio.join("/")}：${fmtDiffCompact(r.margins[i])}人</span>`).join("")+`</div>`;
+  html+=oppChipsHTML(r.margins);
   const atEdge=r.ratio[0]===30||r.ratio[0]===70||r.ratio[1]===10||
     r.ratio[2]===20||r.ratio[2]===70;
   html+=`<p class="note" style="text-align:left">盾30〜70％・槍0〜10％・弓20〜70％を1％刻みで全${r.evaluated}通り試した結果だよ。`
@@ -521,8 +529,7 @@ function renderBestCombo(){
   }).join("")+`</div>`;
   html+=`<p class="note" style="text-align:left">標準相手5種の平均生存差 <b>${fmtDiffCompact(b.avg)}人</b>`
     +`（探した時点の編成より <b>${fmtDiffCompact(b.diff)}人</b>、勝ち読み ${b.wins}/5）。</p>`;
-  html+=`<div class="rank-chips">`+STD_OPPONENTS.map((p,i)=>
-    `<span class="rank-chip">${p.name} ${p.ratio.join("/")}：${fmtDiffCompact(b.margins[i])}人</span>`).join("")+`</div>`;
+  html+=oppChipsHTML(b.margins);
   html+=`<p class="note" style="text-align:left">${scope}${exclNote}`
     +`現在の編成との差が数千人程度なら誤差の範囲だよ。持っていない英雄が入っていたら「持ってない」を押すと、外して探し直すね。</p>`;
   html+=`<button type="button" class="best-apply" onclick="applyBestCombo()"${b.applied?" disabled":""}>`
@@ -713,10 +720,7 @@ function renderHeroRanking(){
   const exclTag=loadNotOwned().size?`・除外${loadNotOwned().size}人`:"";
   const modeLabel=rosterMode?`手持ち育成（${rosterOwnedCount()}人）`:premise.label;
   let html=`<div class="rank-summary">現在：<b>${esc(curJa)}</b>（${starLabel(baseInfo.tier)}/専用${baseInfo.excl}）｜比較：${modeLabel}${genTag}${exclTag}</div>`;
-  html+=`<div class="rank-chips">`+STD_OPPONENTS.map((p,i)=>{
-    const c=baseMargins[i]>0.5?" pos":(baseMargins[i]<-0.5?" neg":"");
-    return `<span class="rank-chip${c}">${p.name} ${fmtDiffCompact(baseMargins[i])}</span>`;
-  }).join("")+`<span class="rank-chip avg">平均 ${fmtDiffCompact(baseAvg)}</span></div>`;
+  html+=oppChipsHTML(baseMargins,baseAvg);
   if(!rows.length){
     html+=`<p class="note">${rosterMode?"この枠の手持ち登録がありません。「📋 手持ち登録」から所持英雄を追加してください。":"候補がありません（世代上限や除外を見直してください）。"}</p>`;
   }else{
