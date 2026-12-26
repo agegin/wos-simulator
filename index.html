@@ -278,11 +278,6 @@
     </div>
     <button type="button" class="roster-edit-btn" id="rosterEditBtn" onclick="openRosterModal()">📋 手持ち登録（0人）</button>
   </div>
-  <div class="rank-tabs" role="group" aria-label="比較する枠">
-    <button type="button" id="rankSlot0" onclick="setRankSlot(0)">盾枠</button>
-    <button type="button" id="rankSlot1" onclick="setRankSlot(1)">槍枠</button>
-    <button type="button" id="rankSlot2" onclick="setRankSlot(2)">弓枠</button>
-  </div>
   <div class="rank-premise compact" id="uniformPremiseRow">
     <select id="rankStarTier" aria-label="候補の星" onchange="onRankPremiseChange()">
       <option value="24">4★</option>
@@ -315,6 +310,11 @@
   <div id="bestComboResult"></div>
   <div id="rankRatio"></div>
   <div id="excludedBox"></div>
+  <div class="rank-tabs" role="group" aria-label="比較する枠">
+    <button type="button" id="rankSlot0" onclick="setRankSlot(0)">盾枠</button>
+    <button type="button" id="rankSlot1" onclick="setRankSlot(1)">槍枠</button>
+    <button type="button" id="rankSlot2" onclick="setRankSlot(2)">弓枠</button>
+  </div>
   <div id="rankResult"></div>
 </div>
 
