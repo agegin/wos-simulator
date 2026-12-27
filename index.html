@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css?v=20261227c">
+<link rel="stylesheet" href="styles.css?v=20261227d">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -324,6 +324,26 @@
     <button type="button" id="bestComboBtn" onclick="searchBestCombo()">👑 最強編成を探す</button>
     <button type="button" class="ratio-search-btn" id="optimalRatioBtn" onclick="searchOptimalRatio('current')">⭐ 最適比率を探す</button>
   </div>
+  <div class="gen-pick-bar">
+    <span class="gen-pick-lbl">🎯 1人取るなら？</span>
+    <select id="genPickTarget" aria-label="対象世代" onchange="if(genPickOpen)renderGenPickAdvice()">
+      <option value="14">第14世代</option>
+      <option value="13">第13世代</option>
+      <option value="12">第12世代</option>
+      <option value="11">第11世代</option>
+      <option value="10">第10世代</option>
+      <option value="9">第9世代</option>
+      <option value="8">第8世代</option>
+      <option value="7">第7世代</option>
+      <option value="6">第6世代</option>
+      <option value="5">第5世代</option>
+      <option value="4">第4世代</option>
+      <option value="3">第3世代</option>
+      <option value="2">第2世代</option>
+    </select>
+    <button type="button" class="gen-pick-btn" onclick="runGenPickAdvice()">診断する</button>
+  </div>
+  <div id="genPickResult"></div>
   <div id="bestComboResult"></div>
   <div id="rankRatio"></div>
   <div id="excludedBox"></div>
@@ -360,10 +380,10 @@
   </div>
 </div>
 
-<script src="icons.js?v=20261227b"></script>
-<script src="engine.js?v=20261227b"></script>
-<script src="ui.js?v=20261227b"></script>
-<script src="ocr.js?v=20261227b"></script>
-<script src="ranking.js?v=20261227b"></script>
+<script src="icons.js?v=20261227d"></script>
+<script src="engine.js?v=20261227d"></script>
+<script src="ui.js?v=20261227d"></script>
+<script src="ocr.js?v=20261227d"></script>
+<script src="ranking.js?v=20261227d"></script>
 </body>
 </html>

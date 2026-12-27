@@ -779,6 +779,90 @@ function renderHeroRanking(){
   el.innerHTML=html;
   renderOptimalRatio();
 }
+/* ---- その世代で1人だけ取るなら誰？診断 ---- */
+let genPickOpen=false;
+let genPickTier=30;
+let genPickExcl=6;
+function syncDefaultGenPickTarget(){
+  const sel=document.getElementById("genPickTarget");
+  if(!sel)return;
+  const cap=rankGenCap();
+  const defG=cap>0?Math.min(14,Math.max(2,cap+1)):14;
+  sel.value=String(defG);
+}
+function runGenPickAdvice(){
+  genPickOpen=true;
+  const p=rankPremiseTierExcl(0);
+  genPickTier=p.tier;
+  genPickExcl=p.excl;
+  renderGenPickAdvice();
+}
+function closeGenPickAdvice(){
+  genPickOpen=false;
+  const el=document.getElementById("genPickResult");
+  if(el)el.innerHTML="";
+}
+function onGenPickBuildChange(){
+  const ts=document.getElementById("genPickStar");
+  const xs=document.getElementById("genPickExcl");
+  if(ts)genPickTier=Math.min(30,Math.max(0,parseInt(ts.value,10)||30));
+  if(xs)genPickExcl=Math.min(10,Math.max(0,parseInt(xs.value,10)||0));
+  renderGenPickAdvice();
+}
+function renderGenPickAdvice(){
+  const el=document.getElementById("genPickResult");
+  if(!el||!genPickOpen)return;
+  const sel=document.getElementById("genPickTarget");
+  const g=sel?parseInt(sel.value,10)||14:14;
+  const own=readSide(0);
+  const opps=STD_OPPONENTS.map(p=>stdOpponentSide(own,p));
+  const baseMargins=opps.map(o=>evalSideMargin(own,o));
+  const baseAvg=baseMargins.reduce((a,x)=>a+x,0)/opps.length;
+  const items=[];
+  for(let k=0;k<3;k++){
+    const h=HERO_SLOTS[k].find(x=>HERO_GEN_ALL[x]===g);
+    if(!h)continue;
+    const baseInfo={hero:heroState[0][k],tier:starTier[0][k],excl:exclLevel[0][k],side:own};
+    const x=hasExclusive(h)?genPickExcl:0;
+    const cand=buildCandidateSide(baseInfo,k,h,genPickTier,x);
+    const margins=opps.map(o=>evalSideMargin(cand,o));
+    const avg=margins.reduce((a,v)=>a+v,0)/margins.length;
+    items.push({k:k,hero:h,curHero:heroState[0][k],curTier:starTier[0][k],curExcl:exclLevel[0][k],
+      tier:genPickTier,excl:x,avg:avg,diff:avg-baseAvg,wins:margins.filter(m=>m>0).length});
+  }
+  items.sort((a,b)=>b.diff-a.diff);
+  if(!items.length){el.innerHTML="";return;}
+  const top=items[0];
+  const maxAbs=Math.max(1,...items.map(r=>Math.abs(r.diff)));
+  const medals=["🥇","🥈","🥉"];
+  const starOpts=[18,21,24,25,26,27,28,29,30].map(t=>`<option value="${t}"${t===genPickTier?" selected":""}>${starLabel(t)}</option>`).join("");
+  const exclOpts=Array.from({length:11},(_,v)=>`<option value="${v}"${v===genPickExcl?" selected":""}>専${v}</option>`).join("");
+  let html=`<div class="gen-pick-box">`;
+  html+=`<div class="gen-pick-head"><span>🎯 第${g}世代で1人取るなら？</span><button type="button" class="guide-close" onclick="closeGenPickAdvice()" aria-label="閉じる">✕</button></div>`;
+  html+=`<div class="gen-pick-verdict">`;
+  if(top.diff>0.5){
+    html+=`🥇 あなたの編成なら <b>${esc(HERO_JA[top.hero]||top.hero)}（${TROOP_LABEL[top.k]}）</b> が一番おすすめ！<span class="rank-diff-pos">（現在比 ${fmtDiffCompact(top.diff)}人）</span>`;
+  }else{
+    html+=`今の編成が十分強く、この育成条件では第${g}世代を1人入れても大きな伸びは見込めません（最上位：<b>${esc(HERO_JA[top.hero]||top.hero)}</b> ${fmtDiffCompact(top.diff)}人）。`;
+  }
+  html+=`</div>`;
+  html+=`<div class="gen-pick-build"><span>育てる予定：</span><select id="genPickStar" onchange="onGenPickBuildChange()">${starOpts}</select><select id="genPickExcl" onchange="onGenPickBuildChange()">${exclOpts}</select></div>`;
+  html+=`<div class="gen-pick-list">`+items.map((r,i)=>{
+    const cls=r.diff>0.5?"rank-diff-pos":(r.diff<-0.5?"rank-diff-neg":"");
+    const barPct=Math.min(100,Math.round(Math.abs(r.diff)/maxAbs*100));
+    const barCls=r.diff>=0?"pos":"neg";
+    return `<div class="gen-pick-row${i===0?" best":""}">`
+      +`<span class="gp-medal">${medals[i]||i+1}</span>`
+      +`${heroIconHTML(r.hero)}`
+      +`<div class="gp-info"><div class="gp-name">${esc(HERO_JA[r.hero]||r.hero)} <span class="rank-gen-tag">${TROOP_LABEL[r.k]}</span></div>`
+      +`<div class="gp-swap">${esc(HERO_JA[r.curHero]||r.curHero)}(${fmtHeroBuild(r.curHero,r.curTier,r.curExcl)}) → ${fmtHeroBuild(r.hero,r.tier,r.excl)}</div></div>`
+      +`<div class="gp-score ${cls}"><div class="rank-diff-wrap"><span>${fmtDiffCompact(r.diff)}人</span><div class="rank-diff-bar"><div class="rank-diff-fill ${barCls}" style="width:${barPct}%"></div></div></div><span class="rank-wins-pill">${r.wins}/5</span></div>`
+      +`</div>`;
+  }).join("")+`</div>`;
+  html+=`<p class="note" style="text-align:left;margin-top:6px">※現在の編成から1枠だけ差し替えたときの標準相手5種平均。未来の世代は机上の期待値です。</p>`;
+  html+=`</div>`;
+  el.innerHTML=html;
+}
 /* ---- 初回ガイド・プリセット・自動保存・手持ち自動同期 ---- */
 const GUIDE_DONE_KEY="wosSimDistGuideDoneV1";
 let initComplete=false;
@@ -830,13 +914,14 @@ function syncSlotToRoster(k){
 /* 入力変更時の再計算はランキング表示に差し替える（本体の予測画面は出さない） */
 function runSim(){
   renderHeroRanking();
+  if(genPickOpen)renderGenPickAdvice();
   scheduleAutoSave();
   updateGuideCard();
 }
 (function init(){
   try{
     renderHeroes(); renderStars(); renderExcl(); renderBaseStars();
-    restoreRosterMode(); updateRosterUI();
+    restoreRosterMode(); updateRosterUI(); syncDefaultGenPickTarget();
     updateMyDataLabels(); hideReplaceChooser(); updateSideTitles(); loadStoredBase(); restoreSavedOwnData(); updateSideTitles(); syncRatioControls(0,true); syncRatioControls(1,true); refreshHeroCards();
     for(let k=0;k<3;k++){
       const sk=SLOT_KEY[k];

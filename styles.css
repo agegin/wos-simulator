@@ -2778,3 +2778,44 @@
   .top-controls.two-col { grid-template-columns: 1.15fr 1fr; }
   .roster-no-excl { display: inline-flex; align-items: center; justify-content: center; min-width: 54px; color: #6e88a6; font-size: 12px; font-weight: 700; }
   .gen-hint { font-size: 11px; color: #f0c97a; margin: 3px 2px 0; text-align: left; }
+  /* ---- 1-Hero Generation Pick Advisor ---- */
+  .gen-pick-bar {
+    display: flex; align-items: center; gap: 7px; margin: 6px 0 8px;
+    padding: 7px 9px; border-radius: 11px;
+    background: rgba(13, 29, 51, .8); border: 1px solid rgba(126, 226, 168, .38);
+  }
+  .gen-pick-lbl { font-size: 12.5px; font-weight: 800; color: #c8f7dc; white-space: nowrap; }
+  .gen-pick-bar select { flex: 1; min-height: 36px; font-size: 13.5px; font-weight: 700; padding: 4px 6px; }
+  .gen-pick-btn {
+    min-height: 36px; padding: 4px 13px; border: 0; border-radius: 9px;
+    background: linear-gradient(180deg, #2e9a5b, #1d7040); color: #fff;
+    font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gen-pick-box {
+    border: 1px solid rgba(126, 226, 168, .55); border-radius: 13px;
+    padding: 10px; margin: 6px 0 10px; background: rgba(20, 62, 48, .22);
+  }
+  .gen-pick-head { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 900; color: #c8f7dc; margin-bottom: 6px; }
+  .gen-pick-verdict {
+    font-size: 13px; line-height: 1.5; color: #eaf6ff;
+    padding: 8px 10px; border-radius: 10px; background: rgba(13, 29, 51, .75);
+    border: 1px solid rgba(126, 226, 168, .35); margin-bottom: 8px;
+  }
+  .gen-pick-build { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; color: #a9bfd8; font-weight: 700; }
+  .gen-pick-build select { min-height: 32px; font-size: 12.5px; padding: 3px 6px; }
+  .gen-pick-list { display: grid; gap: 6px; }
+  .gen-pick-row {
+    display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 7px;
+    padding: 7px 8px; border-radius: 10px; background: rgba(13, 29, 51, .8);
+    border: 1px solid rgba(126, 178, 225, .22);
+  }
+  .gen-pick-row.best { border-color: rgba(255, 217, 122, .65); background: rgba(201, 154, 46, .14); }
+  .gen-pick-row .hicon { width: 34px; height: 34px; border-radius: 8px; margin: 0; }
+  .gen-pick-row .hicon .initial { font-size: 13px; }
+  .gp-medal { font-size: 16px; line-height: 1; }
+  .gp-info { min-width: 0; }
+  .gp-name { font-size: 13px; font-weight: 800; color: #eaf2fb; }
+  .gp-swap { font-size: 11px; color: #9fc0e0; margin-top: 2px; overflow-wrap: anywhere; }
+  .gp-score { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; min-width: 96px; justify-content: flex-end; }
+  .gp-score .rank-diff-wrap { min-width: 58px; }
