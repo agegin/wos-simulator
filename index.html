@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css?v=20261227b">
+<link rel="stylesheet" href="styles.css?v=20261227c">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -14,7 +14,7 @@
   </div>
   <details class="mini-fold">
     <summary>ⓘ 使い方・精度の注意（的中80.1%）</summary>
-    <p class="note">標準相手5種に対する相対比較ツールです（的中113/141戦・平均誤差約31,238人）。均等33%・T10同士・槍同士はばらつきが大きめ。接戦は五分目安で見てください。</p>
+    <p class="note">標準相手5種に対する相対比較ツールです（的中113/141戦・平均誤差約31,238人）。均等33%・T10同士・槍同士はばらつきが大きめ。接戦は五分目安で見てください。<br>※未来の世代（実戦検証が少ない高世代）の英雄は、公開仕様・ステータスからの机上の期待値です。</p>
   </details>
   <div class="gen-bar">
     <label for="rankGenMax">🌐 サーバー世代（上限）</label>
@@ -36,6 +36,7 @@
       <option value="1">第1世代まで（〜G1）</option>
     </select>
   </div>
+  <p class="note gen-hint">※未来の世代は机上の期待値（理論値）です。</p>
   <div id="guideCard" class="guide-card" hidden>
     <div class="guide-head">
       <span>👋 はじめての3ステップ</span>
