@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css?v=20261226a">
+<link rel="stylesheet" href="styles.css?v=20261227a">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -16,6 +16,26 @@
     <summary>ⓘ 使い方・精度の注意（的中80.1%）</summary>
     <p class="note">標準相手5種に対する相対比較ツールです（的中113/141戦・平均誤差約31,238人）。均等33%・T10同士・槍同士はばらつきが大きめ。接戦は五分目安で見てください。</p>
   </details>
+  <div class="gen-bar">
+    <label for="rankGenMax">🌐 サーバー世代（上限）</label>
+    <select id="rankGenMax" onchange="onRankGenChange()">
+      <option value="0" selected>全世代</option>
+      <option value="14">第14世代まで（〜G14）</option>
+      <option value="13">第13世代まで（〜G13）</option>
+      <option value="12">第12世代まで（〜G12）</option>
+      <option value="11">第11世代まで（〜G11）</option>
+      <option value="10">第10世代まで（〜G10）</option>
+      <option value="9">第9世代まで（〜G9）</option>
+      <option value="8">第8世代まで（〜G8）</option>
+      <option value="7">第7世代まで（〜G7）</option>
+      <option value="6">第6世代まで（〜G6）</option>
+      <option value="5">第5世代まで（〜G5）</option>
+      <option value="4">第4世代まで（〜G4）</option>
+      <option value="3">第3世代まで（〜G3）</option>
+      <option value="2">第2世代まで（〜G2）</option>
+      <option value="1">第1世代まで（〜G1）</option>
+    </select>
+  </div>
   <div id="guideCard" class="guide-card" hidden>
     <div class="guide-head">
       <span>👋 はじめての3ステップ</span>
@@ -53,27 +73,7 @@
   <input type="text" id="name0" value="" class="hidden" oninput="updateSideTitles()">
   <div id="ownSaveNote" class="save-note"></div>
 
-  <div class="top-controls">
-    <div class="ctrl-item">
-      <label for="rankGenMax">世代上限</label>
-      <select id="rankGenMax" onchange="onRankGenChange()">
-        <option value="0" selected>全世代</option>
-        <option value="14">〜G14</option>
-        <option value="13">〜G13</option>
-        <option value="12">〜G12</option>
-        <option value="11">〜G11</option>
-        <option value="10">〜G10</option>
-        <option value="9">〜G9</option>
-        <option value="8">〜G8</option>
-        <option value="7">〜G7</option>
-        <option value="6">〜G6</option>
-        <option value="5">〜G5</option>
-        <option value="4">〜G4</option>
-        <option value="3">〜G3</option>
-        <option value="2">〜G2</option>
-        <option value="1">〜G1</option>
-      </select>
-    </div>
+  <div class="top-controls two-col">
     <div class="ctrl-item">
       <label for="total0">総兵数</label>
       <input type="number" id="total0" value="180000" min="0" step="1" oninput="onTotalInput(0)" onchange="onTotalInput(0,true)">

@@ -2768,3 +2768,11 @@
     -webkit-tap-highlight-color: transparent;
   }
   .ratio-presets button:active { background: #1f4578; }
+  .gen-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 6px; padding: 7px 10px; border-radius: 11px;
+    background: rgba(20, 36, 60, .92); border: 1px solid rgba(126, 178, 225, .35);
+  }
+  .gen-bar label { font-size: 12.5px; font-weight: 800; color: #dbeeff; white-space: nowrap; }
+  .gen-bar select { min-height: 36px; font-size: 13.5px; font-weight: 700; padding: 4px 8px; flex: 1; max-width: 220px; }
+  .top-controls.two-col { grid-template-columns: 1.15fr 1fr; }
