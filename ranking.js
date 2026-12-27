@@ -220,16 +220,20 @@ function setRosterMode(on){
   }
   renderHeroRanking();
 }
+function fmtHeroBuild(hero,tier,excl){
+  return hasExclusive(hero)?`${starLabel(tier)}/専${excl}`:starLabel(tier);
+}
 function heroPremiseFor(hero,fallbackPremise){
   if(rosterMode){
     const rec=loadRoster()[hero];
     if(rec&&rec.owned){
       const t=Math.min(30,Math.max(0,parseInt(rec.tier,10)||0));
-      const x=Math.min(10,Math.max(0,parseInt(rec.excl,10)||0));
-      return {tier:t,excl:x,label:starLabel(t)+"/専"+x};
+      const x=hasExclusive(hero)?Math.min(10,Math.max(0,parseInt(rec.excl,10)||0)):0;
+      return {tier:t,excl:x,label:fmtHeroBuild(hero,t,x)};
     }
   }
-  return fallbackPremise;
+  const x=hasExclusive(hero)?fallbackPremise.excl:0;
+  return {tier:fallbackPremise.tier,excl:x,label:fmtHeroBuild(hero,fallbackPremise.tier,x)};
 }
 function candidateHeroesForSlot(k,genCap){
   const list=heroesWithinGenCap(k,genCap).filter(h=>!isNotOwned(h));
@@ -305,12 +309,16 @@ function renderRosterModal(){
     const t=Math.min(30,Math.max(0,parseInt(rec.tier,10)||0));
     const x=Math.min(10,Math.max(0,parseInt(rec.excl,10)||0));
     const sHtml=starOpts.map(o=>`<option value="${o.t}"${o.t===t?" selected":""}>${o.l}</option>`).join("");
-    const xHtml=Array.from({length:11},(_,v)=>`<option value="${v}"${v===x?" selected":""}>専${v}</option>`).join("");
+    const xCell=hasExclusive(h)
+      ?`<select aria-label="専用Lv" onchange="setRosterHeroExcl('${h}',this.value)">`
+        +Array.from({length:11},(_,v)=>`<option value="${v}"${v===x?" selected":""}>専${v}</option>`).join("")
+        +`</select>`
+      :`<span class="roster-no-excl">−</span>`;
     return `<div class="roster-row${owned?" owned":""}">`
       +`<input type="checkbox" ${owned?"checked":""} aria-label="${esc(HERO_JA[h]||h)}を所持" onchange="toggleRosterHero('${h}',this.checked)">`
-      +`<div class="roster-hero" onclick="toggleRosterHero('${h}',${!owned})">${heroIconHTML(h)}<div class="rank-hero-meta"><span class="rank-hero-name">${esc(HERO_JA[h]||h)}</span><span class="rank-gen-tag">G${HERO_GEN_ALL[h]||"?"}</span></div></div>`
+      +`<div class="roster-hero" onclick="toggleRosterHero('${h}',${!owned})">${heroIconHTML(h)}<div class="rank-hero-meta"><span class="rank-hero-name">${esc(HERO_JA[h]||h)}</span><span class="rank-gen-tag">G${HERO_GEN_ALL[h]||"?"}${HERO_RARITY[h]?"・"+HERO_RARITY[h]:""}</span></div></div>`
       +`<select aria-label="星" onchange="setRosterHeroTier('${h}',this.value)">${sHtml}</select>`
-      +`<select aria-label="専用Lv" onchange="setRosterHeroExcl('${h}',this.value)">${xHtml}</select>`
+      +xCell
       +`</div>`;
   }).join("");
 }
@@ -367,7 +375,7 @@ function optimalRatioHeroLabel(target){
   const heroes=isBest?bestCombo.heroes:heroState[0];
   const tiers=isBest?(bestCombo.tiers||[bestCombo.tier,bestCombo.tier,bestCombo.tier]):starTier[0];
   const excls=isBest?(bestCombo.excls||[bestCombo.excl,bestCombo.excl,bestCombo.excl]):exclLevel[0];
-  return heroes.map((h,k)=>`${HERO_JA[h]||h}(${starLabel(tiers[k])}/専${excls[k]})`).join(" / ");
+  return heroes.map((h,k)=>`${HERO_JA[h]||h}(${fmtHeroBuild(h,tiers[k],excls[k])})`).join(" / ");
 }
 function oppChipsHTML(margins,avg){
   let h=`<div class="note" style="text-align:left;margin-top:6px">相手タイプ別の結果（＋なら自分の勝ち読み）：</div><div class="rank-chips">`;
@@ -524,7 +532,7 @@ function renderBestCombo(){
   html+=`<div class="best-heroes">`+b.heroes.map((h,k)=>{
     const t=b.tiers?b.tiers[k]:b.tier, x=b.excls?b.excls[k]:b.excl;
     return `<div class="best-hero"><div class="note">${TROOP_LABEL[k]}枠</div>${heroIconHTML(h)}`
-    +`<div class="hname">${esc(HERO_JA[h]||h)}</div><div class="note">G${HERO_GEN_ALL[h]||"?"}・${starLabel(t)}/専${x}</div>`
+    +`<div class="hname">${esc(HERO_JA[h]||h)}</div><div class="note">G${HERO_GEN_ALL[h]||"?"}・${fmtHeroBuild(h,t,x)}</div>`
     +`<button type="button" class="not-owned-btn" onclick="markNotOwned('${h}',true)">持ってない</button></div>`;
   }).join("")+`</div>`;
   html+=`<p class="note" style="text-align:left">標準相手5種の平均生存差 <b>${fmtDiffCompact(b.avg)}人</b>`
@@ -696,7 +704,7 @@ function selectHeroFromRanking(hero,tier,excl){
   if(typeof refreshHeroCards==="function")refreshHeroCards();
   saveOwnData();
   renderHeroRanking();
-  showToast(`${TROOP_LABEL[k]}枠を ${HERO_JA[hero]||hero}（${starLabel(tier)}/専${excl}）に変更しました`);
+  showToast(`${TROOP_LABEL[k]}枠を ${HERO_JA[hero]||hero}（${fmtHeroBuild(hero,tier,excl)}）に変更しました`);
 }
 function renderHeroRanking(){
   const el=document.getElementById("rankResult");
@@ -746,7 +754,7 @@ function renderHeroRanking(){
   const genTag=genCap?`・〜G${genCap}`:"";
   const exclTag=loadNotOwned().size?`・除外${loadNotOwned().size}人`:"";
   const modeLabel=rosterMode?`自分の手持ち（${rosterOwnedCount()}人）`:premise.label;
-  let html=`<div class="rank-summary">現在：<b>${esc(curJa)}</b>（${starLabel(baseInfo.tier)}/専用${baseInfo.excl}）｜比較：${modeLabel}${genTag}${exclTag}</div>`;
+  let html=`<div class="rank-summary">現在：<b>${esc(curJa)}</b>（${fmtHeroBuild(curHero,baseInfo.tier,baseInfo.excl)}）｜比較：${modeLabel}${genTag}${exclTag}</div>`;
   html+=oppChipsHTML(baseMargins,baseAvg);
   if(!rows.length){
     html+=`<p class="note">${rosterMode?"この枠の手持ち登録がありません。「📋 手持ち登録」から所持英雄を追加してください。":"候補がありません（世代上限や除外を見直してください）。"}</p>`;
@@ -759,7 +767,7 @@ function renderHeroRanking(){
       const barPct=Math.min(100,Math.round(Math.abs(r.diff)/maxAbs*100));
       const barCls=r.diff>=0?"pos":"neg";
       const rankCls=i===0?" top1":(i===1?" top2":(i===2?" top3":""));
-      const subBuild=rosterMode?`<span class="rank-gen-tag">${starLabel(r.tier)}/専${r.excl}</span>`:"";
+      const subBuild=rosterMode?`<span class="rank-gen-tag">${fmtHeroBuild(r.hero,r.tier,r.excl)}</span>`:"";
       html+=`<tr class="rank-row-tap${r.cur?" cur":""}" onclick="selectHeroFromRanking('${r.hero}',${r.tier},${r.excl})"><td><span class="rank-num${rankCls}">${i+1}</span></td>`
         +`<td><div class="rank-hero-cell">${heroIconHTML(r.hero)}<div class="rank-hero-meta"><span class="rank-hero-name">${esc(HERO_JA[r.hero]||r.hero)}</span><span class="rank-hero-sub"><span class="rank-gen-tag">G${r.gen||"?"}</span>${subBuild}${r.cur?'<span class="rank-cur-tag">現在</span>':""}</span></div></div></td>`
         +`<td class="${cls}"><div class="rank-diff-wrap"><span>${fmtDiffCompact(r.diff)}</span><div class="rank-diff-bar"><div class="rank-diff-fill ${barCls}" style="width:${barPct}%"></div></div></div></td>`

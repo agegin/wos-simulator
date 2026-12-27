@@ -356,12 +356,15 @@ function heroBadgesHTML(hero,k){
   const gen=HERO_GEN_ALL[hero], rar=HERO_RARITY[hero];
   return `<span class="hbadges"><span class="badge gen">S${gen}${rar?"・"+rar:""}</span><span class="badge">${TROOP_LABEL[k]}</span></span>`;
 }
+function hasExclusive(hero){return (EXCL_STEP[hero]||0)>0;}
 function refreshHeroCards(){
   for(let s=0;s<2;s++)for(let k=0;k<3;k++){
     const hero=document.getElementById("h"+s+SLOT_KEY[k]).value;
     const el=document.getElementById("card"+s+SLOT_KEY[k]);
     if(!el)continue;
     el.innerHTML=heroIconHTML(hero)+`<div class="hname">${esc(HERO_JA[hero]||hero)}</div>`+heroBadgesHTML(hero,k)+`<div class="note">${starLabel(starTier[s][k])}</div>`;
+    const xSel=document.getElementById("x"+s+SLOT_KEY[k]);
+    if(xSel&&xSel.parentElement)xSel.parentElement.style.display=hasExclusive(hero)?"":"none";
   }
 }
 let pickerTarget=null;
