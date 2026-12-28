@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css?v=20261228a">
+<link rel="stylesheet" href="styles.css?v=20261228b">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -103,6 +103,28 @@
     </div>
     <details><summary class="note">読み取り生テキスト</summary><div class="ocr-raw" id="ocrRaw"></div></details>
   </div>
+  <div class="sec-label">⚔ 今使っている英雄（比較の基準）</div>
+  <p class="note sec-hint">普段使っている3人・星・専用Lvを入れておくと、ランキングで「今よりどれだけ強くなるか」や最適比率を比べられるよ。</p>
+  <div class="herocards">
+    <div class="hcard k0">
+      <button type="button" class="hmain" onclick="openPicker(0,0)"><span id="card0s"></span><span class="change">変更 ›</span></button>
+      <div class="hsel"><label>星</label><select id="st0s" onchange="onStarChange(0,0);refreshHeroCards();runSim()"></select></div>
+      <div class="hsel"><label>専用</label><select id="x0s" onchange="onExclChange(0,0);runSim()"></select></div>
+      <select id="h0s" class="hidden" onchange="onHeroChange(0,0)"></select>
+    </div>
+    <div class="hcard k1">
+      <button type="button" class="hmain" onclick="openPicker(0,1)"><span id="card0p"></span><span class="change">変更 ›</span></button>
+      <div class="hsel"><label>星</label><select id="st0p" onchange="onStarChange(0,1);refreshHeroCards();runSim()"></select></div>
+      <div class="hsel"><label>専用</label><select id="x0p" onchange="onExclChange(0,1);runSim()"></select></div>
+      <select id="h0p" class="hidden" onchange="onHeroChange(0,1)"></select>
+    </div>
+    <div class="hcard k2">
+      <button type="button" class="hmain" onclick="openPicker(0,2)"><span id="card0b"></span><span class="change">変更 ›</span></button>
+      <div class="hsel"><label>星</label><select id="st0b" onchange="onStarChange(0,2);refreshHeroCards();runSim()"></select></div>
+      <div class="hsel"><label>専用</label><select id="x0b" onchange="onExclChange(0,2);runSim()"></select></div>
+      <select id="h0b" class="hidden" onchange="onHeroChange(0,2)"></select>
+    </div>
+  </div>
   <div class="ratiobox" id="ratiobox0">
     <div class="ratio-head"><span>兵種比率（1%刻み）</span><span class="rsum" id="ratiosum0">合計100%</span></div>
     <div class="ratio-presets" role="group" aria-label="比率プリセット">
@@ -144,28 +166,6 @@
         <label class="spec-cell"><span class="tbadge t1 sm">槍</span><select id="fc0p"><option value="0">FC0</option><option value="1">FC1</option><option value="2">FC2</option><option value="3">FC3</option><option value="4">FC4</option><option value="5">FC5</option><option value="6">FC6</option><option value="7">FC7</option><option value="8">FC8</option><option value="9" selected>FC9</option><option value="10">FC10</option></select></label>
         <label class="spec-cell"><span class="tbadge t2 sm">弓</span><select id="fc0b"><option value="0">FC0</option><option value="1">FC1</option><option value="2">FC2</option><option value="3">FC3</option><option value="4">FC4</option><option value="5">FC5</option><option value="6">FC6</option><option value="7">FC7</option><option value="8">FC8</option><option value="9" selected>FC9</option><option value="10">FC10</option></select></label>
       </div>
-    </div>
-  </div>
-  <div class="sec-label">⚔ 今使っている英雄（比較の基準）</div>
-  <p class="note sec-hint">普段使っている3人・星・専用Lvを入れておくと、ランキングで「今よりどれだけ強くなるか」や最適比率を比べられるよ。</p>
-  <div class="herocards">
-    <div class="hcard k0">
-      <button type="button" class="hmain" onclick="openPicker(0,0)"><span id="card0s"></span><span class="change">変更 ›</span></button>
-      <div class="hsel"><label>星</label><select id="st0s" onchange="onStarChange(0,0);refreshHeroCards();runSim()"></select></div>
-      <div class="hsel"><label>専用</label><select id="x0s" onchange="onExclChange(0,0);runSim()"></select></div>
-      <select id="h0s" class="hidden" onchange="onHeroChange(0,0)"></select>
-    </div>
-    <div class="hcard k1">
-      <button type="button" class="hmain" onclick="openPicker(0,1)"><span id="card0p"></span><span class="change">変更 ›</span></button>
-      <div class="hsel"><label>星</label><select id="st0p" onchange="onStarChange(0,1);refreshHeroCards();runSim()"></select></div>
-      <div class="hsel"><label>専用</label><select id="x0p" onchange="onExclChange(0,1);runSim()"></select></div>
-      <select id="h0p" class="hidden" onchange="onHeroChange(0,1)"></select>
-    </div>
-    <div class="hcard k2">
-      <button type="button" class="hmain" onclick="openPicker(0,2)"><span id="card0b"></span><span class="change">変更 ›</span></button>
-      <div class="hsel"><label>星</label><select id="st0b" onchange="onStarChange(0,2);refreshHeroCards();runSim()"></select></div>
-      <div class="hsel"><label>専用</label><select id="x0b" onchange="onExclChange(0,2);runSim()"></select></div>
-      <select id="h0b" class="hidden" onchange="onHeroChange(0,2)"></select>
     </div>
   </div>
   <details class="mini-fold stats-fold">
@@ -382,10 +382,10 @@
   </div>
 </div>
 
-<script src="icons.js?v=20261228a"></script>
-<script src="engine.js?v=20261228a"></script>
-<script src="ui.js?v=20261228a"></script>
-<script src="ocr.js?v=20261228a"></script>
-<script src="ranking.js?v=20261228a"></script>
+<script src="icons.js?v=20261228b"></script>
+<script src="engine.js?v=20261228b"></script>
+<script src="ui.js?v=20261228b"></script>
+<script src="ocr.js?v=20261228b"></script>
+<script src="ranking.js?v=20261228b"></script>
 </body>
 </html>
