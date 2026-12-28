@@ -354,12 +354,12 @@ function mergeComboSide(own,cs){
     heroes:[cs[0].heroes[0],cs[1].heroes[1],cs[2].heroes[2]],
     stars:[cs[0].stars[0],cs[1].stars[1],cs[2].stars[2]]});
 }
-/* ---- 一番良い比率の自動探索 ----
+/* ---- 一番良い比率の自動探索（0〜100%全域・2段階探索） ----
    現在の編成用ボタンと、最強編成の結果からその編成専用に探すボタンの
-   両方を用意する。探索範囲は現実的な盾弓寄りを想定して
-   盾30〜70%・槍0〜10%・弓20〜70%（合計100%）を1%刻みで全451通り。
-   標準相手5種の平均生存差が最大の比率を選び、同点に近い場合は
-   今の比率に近いものを優先する。 */
+   両方を用意する。盾・槍・弓それぞれ0〜100%（合計100%）を5%刻みで
+   全体探索（231通り）したあと、上位6候補＋現在比率の周辺（±4%）を
+   1%刻みで精密探索する。標準相手5種の平均生存差が最大の比率を選び、
+   同点に近い場合は今の比率に近いものを優先する。 */
 function optimalRatioSignature(target,own){
   if(target==="best"){
     return JSON.stringify({target:target,bestSig:bestComboSig,
@@ -407,11 +407,9 @@ function renderOptimalRatio(){
   html+=`<p class="note" style="text-align:left">標準相手5種の平均生存差 <b>${fmtDiffCompact(r.avg)}人</b>`
     +`（探した時点の比率 ${r.currentRatio.join("/")} より <b>${fmtDiffCompact(r.diff)}人</b>、勝ち読み ${r.wins}/5）。</p>`;
   html+=oppChipsHTML(r.margins);
-  const atEdge=r.ratio[0]===30||r.ratio[0]===70||r.ratio[1]===10||
-    r.ratio[2]===20||r.ratio[2]===70;
-  html+=`<p class="note" style="text-align:left">盾30〜70％・槍0〜10％・弓20〜70％を1％刻みで全${r.evaluated}通り試した結果だよ。`
-    +`範囲外の比率（槍11％以上など）は探していない。`
-    +(atEdge?`今回は探索範囲の端が最適になったので、範囲外でもっと良くなる可能性は残るよ。`:"")
+  const spearHeavy=r.ratio[1]>=20;
+  html+=`<p class="note" style="text-align:left">盾・槍・弓それぞれ0〜100％の全範囲を5％刻みで網羅したあと、上位候補の周辺を1％刻みで精密探索した結果だよ（計${r.evaluated}通り評価・盾槍や均等編成も対象）。`
+    +(spearHeavy?`※槍20％以上は奇襲などの確率要素で実戦のブレがやや大きめだよ。`:"")
     +`最適比率は尖った山になりやすく、差が数千人程度なら誤差の範囲だから、数％ずらした所でも大差ないことが多いよ。</p>`;
   html+=`<button type="button" class="ratio-apply" onclick="${applyFn}"${r.applied||same?" disabled":""}>${applyLabel}</button>`;
   html+=`</div>`;
@@ -459,17 +457,13 @@ async function searchOptimalRatio(target){
     const currentMargins=marginsOf(baseSide);
     const currentAvg=currentMargins.reduce((a,x)=>a+x,0)/opps.length;
     const currentRatio=ratioState[0].slice();
-    const candidates=[];
-    for(let shield=30;shield<=70;shield++){
-      for(let spear=0;spear<=10;spear++){
-        const bow=100-shield-spear;
-        if(bow<20||bow>70)continue;
-        candidates.push([shield,spear,bow]);
-      }
-    }
-    let best=null;
-    for(let i=0;i<candidates.length;i++){
-      const ratio=candidates[i];
+    const seen=new Set();
+    let best=null, evaluated=0;
+    const evalCandidate=(ratio)=>{
+      const key=ratio[0]+","+ratio[1];
+      if(seen.has(key))return null;
+      seen.add(key);
+      evaluated++;
       const side=Object.assign({},baseSide,{N:countsFromRatio(total,ratio)});
       const margins=marginsOf(side);
       const avg=margins.reduce((a,x)=>a+x,0)/opps.length;
@@ -478,8 +472,41 @@ async function searchOptimalRatio(target){
          (Math.abs(avg-best.avg)<=1e-9&&dist<best.dist)){
         best={ratio:ratio,avg:avg,margins:margins,dist:dist};
       }
+      return {ratio:ratio,avg:avg};
+    };
+    /* 第1段階: 0〜100%全域を5%刻みで粗探索（231通り） */
+    const coarseList=[];
+    for(let shield=0;shield<=100;shield+=5){
+      for(let spear=0;spear<=100-shield;spear+=5){
+        coarseList.push([shield,spear,100-shield-spear]);
+      }
+    }
+    const coarseRes=[];
+    for(let i=0;i<coarseList.length;i++){
+      const r=evalCandidate(coarseList[i]);
+      if(r)coarseRes.push(r);
       if(!(await maybeYield(
-        `比率を評価中… ${i+1}/${candidates.length}（${Math.round((i+1)/candidates.length*100)}%）`)))return;
+        `全体を探索中（0〜100％・5％刻み）… ${Math.round((i+1)/coarseList.length*50)}％`)))return;
+    }
+    /* 第2段階: 上位6ピーク＋現在比率の周辺（±4%）を1%刻みで精密探索 */
+    coarseRes.sort((a,b)=>b.avg-a.avg);
+    const fineList=[];
+    const seeds=coarseRes.slice(0,6).map(x=>x.ratio).concat([currentRatio]);
+    for(let sIdx=0;sIdx<seeds.length;sIdx++){
+      const cs=seeds[sIdx][0], cp=seeds[sIdx][1];
+      for(let ds=-4;ds<=4;ds++){
+        for(let dp=-4;dp<=4;dp++){
+          const sh=cs+ds, sp=cp+dp, bw=100-sh-sp;
+          if(sh<0||sp<0||bw<0||sh>100||sp>100||bw>100)continue;
+          const key=sh+","+sp;
+          if(!seen.has(key))fineList.push([sh,sp,bw]);
+        }
+      }
+    }
+    for(let i=0;i<fineList.length;i++){
+      evalCandidate(fineList[i]);
+      if(!(await maybeYield(
+        `上位候補を1％刻みで精密探索中… ${50+Math.round((i+1)/Math.max(1,fineList.length)*50)}％`)))return;
     }
     /* 探索中に入力が変わっていたら、古い条件の結果は出さない */
     if(signature!==optimalRatioSignature(target,readSide(0))){
@@ -490,7 +517,7 @@ async function searchOptimalRatio(target){
     optimalRatio={target:target,ratio:best.ratio,avg:best.avg,
       currentAvg:currentAvg,diff:best.avg-currentAvg,
       margins:best.margins,wins:best.margins.filter(m=>m>0).length,
-      currentRatio:currentRatio,evaluated:candidates.length,
+      currentRatio:currentRatio,evaluated:evaluated,
       heroLabel:heroLabel,signature:signature,applied:false};
     renderOptimalRatio();
   }finally{
