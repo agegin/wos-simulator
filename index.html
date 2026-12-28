@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ホワサバ 編成シミュレーター</title>
-<link rel="stylesheet" href="styles.css?v=20261227d">
+<link rel="stylesheet" href="styles.css?v=20261228a">
 <noscript><style>body{visibility:visible}</style></noscript>
 </head>
 <body>
@@ -125,6 +125,10 @@
     </div>
     <div class="stackbar ratiobar" id="ratiobar0"></div>
     <div class="optnote" id="optnote0"></div>
+    <div class="ratio-opt-action">
+      <button type="button" class="ratio-search-btn" id="optimalRatioBtn" onclick="searchOptimalRatio('current')">⭐ 今の編成の最適比率を探す</button>
+    </div>
+    <div id="rankRatio"></div>
   </div>
   <div class="troop-specs">
     <div class="spec-row"><span class="spec-label">兵種Lv</span>
@@ -287,7 +291,7 @@
 </div>
 
 <div class="panel" id="rankpanel">
-  <h2>🏆 英雄ランキング</h2>
+  <h2>🏆 最強編成 ＆ 英雄ランキング</h2>
   <div class="roster-bar">
     <div class="mode-seg" role="group" aria-label="比較モード">
       <button type="button" id="modeUniformBtn" onclick="setRosterMode(false)">全英雄</button>
@@ -320,9 +324,8 @@
     </select>
     <button type="button" onclick="matchCurrentPremise()">現在に合わせる</button>
   </div>
-  <div class="best-actions two-col">
+  <div class="best-actions">
     <button type="button" id="bestComboBtn" onclick="searchBestCombo()">👑 最強編成を探す</button>
-    <button type="button" class="ratio-search-btn" id="optimalRatioBtn" onclick="searchOptimalRatio('current')">⭐ 最適比率を探す</button>
   </div>
   <div class="gen-pick-bar">
     <span class="gen-pick-lbl">🎯 1人取るなら？</span>
@@ -345,7 +348,6 @@
   </div>
   <div id="genPickResult"></div>
   <div id="bestComboResult"></div>
-  <div id="rankRatio"></div>
   <div id="excludedBox"></div>
   <div class="rank-tabs" role="group" aria-label="比較する枠">
     <button type="button" id="rankSlot0" onclick="setRankSlot(0)">盾枠</button>
@@ -380,10 +382,10 @@
   </div>
 </div>
 
-<script src="icons.js?v=20261227d"></script>
-<script src="engine.js?v=20261227d"></script>
-<script src="ui.js?v=20261227d"></script>
-<script src="ocr.js?v=20261227d"></script>
-<script src="ranking.js?v=20261227d"></script>
+<script src="icons.js?v=20261228a"></script>
+<script src="engine.js?v=20261228a"></script>
+<script src="ui.js?v=20261228a"></script>
+<script src="ocr.js?v=20261228a"></script>
+<script src="ranking.js?v=20261228a"></script>
 </body>
 </html>

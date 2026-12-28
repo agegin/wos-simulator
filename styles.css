@@ -2819,3 +2819,15 @@
   .gp-swap { font-size: 11px; color: #9fc0e0; margin-top: 2px; overflow-wrap: anywhere; }
   .gp-score { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; min-width: 96px; justify-content: flex-end; }
   .gp-score .rank-diff-wrap { min-width: 58px; }
+
+  .ratio-opt-action { margin-top: 8px; }
+  .ratio-opt-action .ratio-search-btn {
+    width: 100%; min-height: 40px; border: 0; border-radius: 10px;
+    background: linear-gradient(180deg, #2e7fc9, #1d5f9a); color: #fff;
+    font-size: 13.5px; font-weight: 800; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .ratio-opt-action .ratio-search-btn:disabled { opacity: .55; }
+  #ratiobox0 .ratio-box { margin: 8px 0 2px; }
+  #rankpanel .best-actions { margin: 8px 0; }
+  #rankpanel .best-actions button { min-height: 46px; font-size: 15px; border-radius: 12px; }
