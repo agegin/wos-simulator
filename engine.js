@@ -1,11 +1,12 @@
-// ---- v93 / v178 3フェーズ対称同時解決エンジン ----
+// ---- v93.6 / v178 3フェーズ対称同時解決エンジン（高速化版：事前計算＆ゼロアロケーションループ） ----
 // ホワサバ仕様厳守（通常攻撃の先頭集中 BETA=0・兵種基礎表・兵種スキル・英雄スキル倍率と周期は完全固定）。
 const V3_SCALE=0.02239948245120188, V3_SOFTCAP=0.03202545753477816, V3_ALPHA=0.6830381564945109, V3_GAMMA=0.5373397329344912,
       V3_ETA=0.33185052563286077, V3_WROW=0.5093168945214938, V3_PSAT=8.189636660982167, V3_STATPOW=1.090463774040217, V3_CRITD=1.803563250889195;
 const HEROES=["Magnus","Hendrik","Mia","Fred","Bradley","Gatot","Xura","Blanchette","Edith","Renee","Freya","Hector","Gregory","Nora","WuMing","Gordon","Wayne","Sonya","Reina","Sergey","Bahiti","Jasmine","Jessie","Patrick","LingXue","LumakBokan","Jasser","SeoYoon","Jeronimo","Natalia","Zinman","Flint","Philly","Alonso","Logan","Greg","Ahmose","Lynn","Gwen","Eleonora","Lloyd","Rufus","Eugene","Smith","Charlie","Cloris","Gina","Hervor","Karol","Ligeia","Gisela","Flora","Vulcanus","Elif","Dominic","Cara"];
 const HERO_JA={Magnus:"マグヌス",Hendrik:"ヘンドリック",Mia:"ミア",Fred:"フレッド",Bradley:"ブラッドリー",Gatot:"ガトー",Xura:"シュラ",Blanchette:"ブランシュ",Edith:"エディス",Renee:"レネー",Freya:"フレイヤ",Hector:"ヘクトー",Gregory:"グレゴリー",Nora:"ノラ",WuMing:"無名",Gordon:"ゴードン",Wayne:"ウェイン",Sonya:"ソニア",Reina:"レイナ",Jessie:"ジェシー",Patrick:"パトリック",LingXue:"リンセツ",LumakBokan:"ルム・ボーガン",Jasser:"ジャセル",SeoYoon:"ソユン",Jeronimo:"ジェロニモ",Natalia:"ナタリア",Zinman:"ジンマン",Flint:"フリント",Philly:"フレンダー",Alonso:"アロンゾ",Logan:"ローガン",Greg:"グレッグ",Ahmose:"アクモス",Lynn:"リオン",Gwen:"グエン",Eleonora:"エリオノーラ",Lloyd:"ロイド",Rufus:"ルーファス",Eugene:"ユージーン",Smith:"スミス",Charlie:"チャーリー",Cloris:"クラリス",Gina:"ジーナ",Sergey:"セルゲイ",Bahiti:"バシティ",Jasmine:"ジャスミン",Hervor:"ヘルヴィル",Karol:"カロール",Ligeia:"ライジーア",Gisela:"ギーゼラ",Flora:"フローラ",Vulcanus:"ウルカヌス",Elif:"エリーフ",Dominic:"ドミニク",Cara:"カーラ"};
 
-function skillFactor(star){return Math.min(5,star+1)/5;}
+/* v93.5: スキルレベルは星の整数部分+1（段では上がらない）。星3-2段=スキル4で係数0.8 */
+function skillFactor(star){return Math.min(5,Math.floor(star)+1)/5;}
 function sideMods(heroes, enemyHeroes, stars, enemyStars){
   const F=(name,list,st)=>{const i=list.indexOf(name);return (st&&i>=0)?skillFactor(st[i]):1;};
   const SC=(x,f)=>1+(x-1)*f;
@@ -102,7 +103,23 @@ function binomialFrac(rng,alive,p){
   const k=Math.round(n*p+Math.sqrt(n*p*(1-p))*gauss01(rng));
   return Math.min(n,Math.max(0,k))/n;
 }
+function saturate8(x,cap){
+  if(x<=0)return 0;
+  const r=x/cap;
+  if(r<0.2)return x;
+  const r2=r*r, r4=r2*r2, r8=r4*r4;
+  return x/Math.sqrt(Math.sqrt(Math.sqrt(1+r8)));
+}
+
 const FLAG_HEROES=["Ahmose","Bradley","Jeronimo","Eleonora","Nora","Sonya","Fred","Gordon","Wayne","Xura","Blanchette","Gatot","Hendrik","Renee","Lloyd","Rufus","Lynn","Gwen","Reina","WuMing","Hector","Freya","Gregory","Mia","Magnus","Hervor","Ligeia","Gisela","Flora","Vulcanus","Elif","Dominic","Cara"];
+const H_AHMOSE=0,H_BRADLEY=1,H_JERONIMO=2,H_ELEONORA=3,H_NORA=4,H_SONYA=5,H_FRED=6,H_GORDON=7,H_WAYNE=8,
+      H_XURA=9,H_BLANCHETTE=10,H_GATOT=11,H_HENDRIK=12,H_RENEE=13,H_LLOYD=14,H_RUFUS=15,H_LYNN=16,H_GWEN=17,
+      H_REINA=18,H_WUMING=19,H_HECTOR=20,H_FREYA=21,H_GREGORY=22,H_MIA=23,H_MAGNUS=24,H_HERVOR=25,H_LIGEIA=26,
+      H_GISELA=27,H_FLORA=28,H_VULCANUS=29,H_ELIF=30,H_DOMINIC=31,H_CARA=32;
+const SPEAR_VS_SHIELD_HP=Math.pow(1.10,V3_STATPOW);
+const HECTOR_DECAY=new Float64Array(10);
+for(let k=0;k<10;k++)HECTOR_DECAY[k]=Math.pow(0.85,k);
+
 const preparedCache=new WeakMap();
 function prepareBattle(battle){
   let ctx=preparedCache.get(battle);
@@ -114,16 +131,29 @@ function prepareBattle(battle){
   const fcs=sides.map(s=>s.fc||[9,9,9]);
   const tiers=sides.map(s=>s.tier||[11,11,11]);
   const flags=[{},{}], fac=[{},{}];
-  for(let s=0;s<2;s++)for(const name of FLAG_HEROES){
-    const idx=H[s].indexOf(name);
-    flags[s][name]=idx>=0;
-    fac[s][name]=idx>=0?skillFactor(ST[s][idx]):1;
+  const flArr=[new Uint8Array(33),new Uint8Array(33)];
+  const fcArr=[new Float64Array(33),new Float64Array(33)];
+  for(let s=0;s<2;s++){
+    for(let hi=0;hi<33;hi++){
+      const name=FLAG_HEROES[hi];
+      const idx=H[s].indexOf(name);
+      const has=idx>=0;
+      const f=has?skillFactor(ST[s][idx]):1;
+      flags[s][name]=has;
+      fac[s][name]=f;
+      flArr[s][hi]=has?1:0;
+      fcArr[s][hi]=f;
+    }
   }
-  const vs=[new Array(9).fill(1),new Array(9).fill(1)];
-  for(let s=0;s<2;s++)for(let i=0;i<3;i++)for(let t=0;t<3;t++)
-    vs[s][i*3+t]=mods[s].vsBonus[i+","+t]||1;
-  const bSt=[[],[]], fireFac=[[],[]], takenFac=[[],[]], takenBase=[[],[]];
-  const offStat=[[0,0,0],[0,0,0]], defStatBase=[[0,0,0],[0,0,0]];
+  const vs=[new Float64Array(9),new Float64Array(9)];
+  for(let s=0;s<2;s++)for(let i=0;i<3;i++)for(let t=0;t<3;t++){
+    let v=mods[s].vsBonus[i+","+t]||1;
+    if((i===0&&t===1)||(i===1&&t===2)||(i===2&&t===0))v*=1.10;
+    vs[s][i*3+t]=v;
+  }
+  const bSt=[[],[]], fireFac=[new Float64Array(3),new Float64Array(3)], takenFac=[new Float64Array(3),new Float64Array(3)], takenBase=[new Float64Array(3),new Float64Array(3)];
+  const offStat=[new Float64Array(3),new Float64Array(3)], defStatBase=[new Float64Array(3),new Float64Array(3)];
+  const lloydFac=[new Float64Array(3),new Float64Array(3)];
   for(let s=0;s<2;s++){
     const sm=mods[s], ss=sides[s];
     for(let i=0;i<3;i++){
@@ -137,24 +167,81 @@ function prepareBattle(battle){
       offStat[s][i]=Math.pow(atkTerm*lethTerm,V3_STATPOW);
       const hpTerm=b[2]*(1+ss.H[i]/100)*(1+sm.hpPts/100)*sm.hpAll;
       defStatBase[s][i]=hpTerm*b[1];
+      const baseL=ss.L[i]*sm.leth;
+      lloydFac[s][i]=Math.pow((1+0.70*baseL/100)/(1+baseL/100),V3_STATPOW);
     }
   }
-  ctx={mods:mods,fcs:fcs,tiers:tiers,flags:flags,fac:fac,vs:vs,bSt:bSt,fireFac:fireFac,takenFac:takenFac,takenBase:takenBase,offStat:offStat,defStatBase:defStatBase};
+  // unitHPテーブル事前計算: (e=0..1, t=0..2, state=0..11)
+  // magState: 0=決定論(±0), 1=MC未発動(-20*f), 2=MC発動(+30*f)
+  // henState: 0=なし, 1=発動(+30*f)
+  // vulState: 0=なし, 1=敵発動(-60*f)
+  // index = ((e*3 + t)*12) + magState*4 + henState*2 + vulState
+  const hpTable=new Float64Array(72);
+  for(let e=0;e<2;e++){
+    const em=mods[e], es=sides[e];
+    const fMag=fcArr[e][H_MAGNUS], fHen=fcArr[e][H_HENDRIK], fVul=fcArr[1-e][H_VULCANUS];
+    for(let t=0;t<3;t++){
+      const baseDefPts=em.defPts[t];
+      const fcMul=(t===0&&fcs[e][0]>=8)?(fcs[e][0]>=10?1.06:1.04):1.0;
+      const dStatic=(1+es.D[t]/100)*em.defBy[t]*fcMul;
+      for(let ms=0;ms<3;ms++){
+        const dMag=(t===0&&ms>0)?(ms===2?30*fMag:-20*fMag):0;
+        for(let hs=0;hs<2;hs++){
+          const dHen=hs?30*fHen:0;
+          for(let vs2=0;vs2<2;vs2++){
+            const dVul=(vs2&&(t===0||t===1))?-60*fVul:0;
+            const defPts=baseDefPts+dMag+dHen+dVul;
+            const dFactor=dStatic*Math.max(0.2,1+defPts/100);
+            hpTable[(e*3+t)*12+ms*4+hs*2+vs2]=Math.pow(defStatBase[e][t]*dFactor,V3_STATPOW);
+          }
+        }
+      }
+    }
+  }
+  const critP=new Float64Array(2), pGreg=new Float64Array(2), pWayn=new Float64Array(2);
+  for(let s=0;s<2;s++){
+    pGreg[s]=flArr[s][H_GREGORY]?0.25*fcArr[s][H_GREGORY]:0;
+    pWayn[s]=flArr[s][H_WAYNE]?0.25*fcArr[s][H_WAYNE]:0;
+    critP[s]=1-(1-pGreg[s])*(1-pWayn[s]);
+  }
+  ctx={mods:mods,fcs:fcs,tiers:tiers,flags:flags,fac:fac,flArr:flArr,fcArr:fcArr,vs:vs,bSt:bSt,fireFac:fireFac,takenFac:takenFac,takenBase:takenBase,offStat:offStat,defStatBase:defStatBase,lloydFac:lloydFac,hpTable:hpTable,critP:critP,pGreg:pGreg,pWayn:pWayn};
   preparedCache.set(battle,ctx);
   return ctx;
 }
+
+// 同期実行用の再利用スクラッチバッファ（毎フェーズの配列生成・GCをゼロ化）
+const _hTgt=new Int8Array(40), _hSrc=new Int8Array(40), _hSkill=new Uint8Array(40);
+const _hFire=new Float64Array(40), _hExtra=new Float64Array(40);
+const _hComp=new Array(40);
+function _sc(x,f){return 1+(x-1)*f;}
+function _creditSkill(skillM,s,comp,kills,x,cap,splitN,tgt){
+  if(!skillM||!comp)return;
+  const F=z=>splitN*saturate8(z/splitN,cap);
+  const Fx=(x>0&&cap>0)?F(x):0;
+  for(const c of comp){
+    if(c[0]==='FredS3'&&tgt!==-1&&tgt!==2)continue;
+    let marg=c[1];
+    if(Fx>0&&c[1]>0&&c[1]<0.999){const k=1/(1-c[1]);marg=Math.max(0,1-F(x/k)/Fx);}
+    if(c[0]==='FredS3'&&tgt===2)marg*=0.5;
+    skillM[s][c[0]]=(skillM[s][c[0]]||0)+kills*marg;
+  }
+}
+
 function simulate(battle,rng,ctx,logOut){
   ctx=ctx||prepareBattle(battle);
-  const SC=(x,f)=>1+(x-1)*f;
-  const sides=battle.sides, mods=ctx.mods, flags=ctx.flags, fac=ctx.fac, fcs=ctx.fcs;
+  const SC=_sc;
+  const sides=battle.sides, mods=ctx.mods, flA=ctx.flArr, fcA=ctx.fcArr, fcs=ctx.fcs;
   const vsA=ctx.vs, fireFacA=ctx.fireFac, takenFacA=ctx.takenFac, takenBase=ctx.takenBase;
-  const offStat=ctx.offStat, defStatBase=ctx.defStatBase;
-  const alive=[sides[0].N.map(x=>x*1.0),sides[1].N.map(x=>x*1.0)];
-  const init=[alive[0].slice(),alive[1].slice()];
-  const totInit=[init[0][0]+init[0][1]+init[0][2],init[1][0]+init[1][1]+init[1][2]];
+  const offStat=ctx.offStat, lloydFacA=ctx.lloydFac, hpTable=ctx.hpTable;
+  const n00=+sides[0].N[0], n01=+sides[0].N[1], n02=+sides[0].N[2];
+  const n10=+sides[1].N[0], n11=+sides[1].N[1], n12=+sides[1].N[2];
+  const init0=[n00,n01,n02], init1=[n10,n11,n12];
+  const alive=[init0.slice(),init1.slice()];
+  const init=[init0,init1];
+  const totInit=[n00+n01+n02,n10+n11+n12];
   let lastTurn=0, wipeTurn=null, chKills=null, srcKills=null, barAbs=null, skillM=null, hitsRow=null;
   if(logOut){
-    wipeTurn=[init[0].map(n=>n>0.5?0:-1),init[1].map(n=>n>0.5?0:-1)];
+    wipeTurn=[[n00>0.5?0:-1,n01>0.5?0:-1,n02>0.5?0:-1],[n10>0.5?0:-1,n11>0.5?0:-1,n12>0.5?0:-1]];
     chKills=[[0,0,0],[0,0,0]];
     srcKills=[[0,0,0],[0,0,0]];
     barAbs=[0,0];
@@ -162,133 +249,96 @@ function simulate(battle,rng,ctx,logOut){
     hitsRow=[[0,0,0],[0,0,0]];
   }
   // v93.2: 槍行の兵数スケーリングにオフセット20000（薄い槍を相対的に強く、厚い槍を相対的に弱く）
-  const initPow=[0,1].map(s=>init[s].map((n,i)=>{const c=i===1?20000:0;return n>0?50000*Math.pow((n+c)/(50000+c),V3_ALPHA):0;}));
-  // v178: ウェインの星係数およびグレゴリー＋ウェイン併用時の独立確率合成を修正
-  const critProb=[0,1].map(s=>{
-    const pG=flags[s].Gregory?0.25*fac[s].Gregory:0;
-    const pW=flags[s].Wayne?0.25*fac[s].Wayne:0;
-    return 1-(1-pG)*(1-pW);
-  });
-  const cnt=[[0,0,0],[0,0,0]];
-  const barrier=[0,0], barrierUntil=[-1,-1];
-  const fredDebuff=[-1,-1], poisonTurn=[-1,-1];
+  // v93.6: 槍100人以下ではオフセットなし、400人で通常に戻す（槍1人が約21,250人分の槍行になる外挿を切る。実戦の槍1人行は36キル）
+  const _spPow=n=>{if(n<=0)return 0;const off=20000*Math.min(1,Math.max(0,(n-100)/300));return 50000*Math.pow((n+off)/70000,V3_ALPHA);};
+  const initPow=[
+    [n00>0?50000*Math.pow(n00/50000,V3_ALPHA):0, _spPow(n01), n02>0?50000*Math.pow(n02/50000,V3_ALPHA):0],
+    [n10>0?50000*Math.pow(n10/50000,V3_ALPHA):0, _spPow(n11), n12>0?50000*Math.pow(n12/50000,V3_ALPHA):0]
+  ];
+  const critProb=ctx.critP;
+  const cnt0=[0,0,0], cnt1=[0,0,0], cnt=[cnt0,cnt1];
+  let barrier0=0, barrier1=0, barrierUntil0=-1, barrierUntil1=-1;
+  const fredDebuff=[-1,-1], fredMult=[1,1], poisonTurn=[-1,-1];
   const poisonRows=[[false,false,false],[false,false,false]];
   const riderTurn=[-1,-1], riderRow=[-1,-1], riderMult=[1,1];
   const markTurn=[-1,-1];
   const noraUntil=[-1,-1], sonyaUntil=[-1,-1], stunPending=[[false,false,false],[false,false,false]];
   const eleUntil=[-1,-1], ahmoseUntil=[-1,-1], gwenUntil=[-1,-1];
-  const magnusDefTurn=[0,0];
-  const frontOf=arr=>arr[0]>0.5?0:(arr[1]>0.5?1:(arr[2]>0.5?2:-1));
-  function unitHP(e,t,src,turn){
-    const em=mods[e], es=sides[e];
-    let defPts=em.defPts[t];
-    if(rng&&t===0&&flags[e].Magnus)defPts+=magnusDefTurn[e]-20*fac[e].Magnus;
-    if(flags[e].Hendrik&&turn>1&&(turn%4===0||turn%4===1))defPts+=30*fac[e].Hendrik;
-    if(flags[1-e].Vulcanus&&(t===0||t===1)&&turn>1&&turn%4!==3)defPts-=60*fac[1-e].Vulcanus;
-    let dFactor=(1+es.D[t]/100)*Math.max(0.2,1+defPts/100)*em.defBy[t];
-    if(t===0&&fcs[e][0]>=8)dFactor*=(fcs[e][0]>=10?1.06:1.04);
-    if(src===1&&t===0)dFactor*=1.10;
-    return Math.pow(defStatBase[e][t]*dFactor,V3_STATPOW);
-  }
-  function takenMult(s,e,t,frE,turn){
-    let mlt=takenBase[s][t];
-    if(rng){
-      if(flags[s].Mia){const f=fac[s].Mia;mlt=(mlt/SC(1.25,f))*(rng()<0.50?(1+0.50*f):1.0);}
-      if(flags[e].Mia){const f=fac[e].Mia;mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
-      if(flags[e].Hector){const f=fac[e].Hector;mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
-      if(flags[e].Gisela){const f=fac[e].Gisela;mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
-    }
-    if(turn<=noraUntil[e])mlt*=SC(0.75,fac[e].Nora);
-    if(flags[s].Gordon&&turn>1&&(turn%4===0||turn%4===1)&&t===0)mlt*=SC(1.30,fac[s].Gordon);
-    if(riderTurn[e]===turn&&riderRow[e]===t)mlt*=riderMult[e];
-    if(turn<=eleUntil[e])mlt*=SC(0.75,fac[e].Eleonora);
-    if(turn<=ahmoseUntil[e])mlt*=(t===0?SC(0.30,fac[e].Ahmose):SC(0.70,fac[e].Ahmose));
-    if(flags[s].Flora&&turn>1&&(turn%4===0||turn%4===1)&&t===0)mlt*=SC(1.30,fac[s].Flora);
-    if(gwenUntil[e]===turn&&t===frE)mlt*=SC(1.15,Math.max(flags[s].Gwen?fac[s].Gwen:0,flags[s].Vulcanus?fac[s].Vulcanus:0));
-    if(markTurn[e]===turn&&t===frE)mlt*=SC(1.75,fac[s].Renee);
-    return mlt;
-  }
-  function saturate8(x,cap){
-    if(x<=0)return 0;
-    const r=x/cap;
-    if(r<0.2)return x;
-    const r2=r*r, r4=r2*r2, r8=r4*r4;
-    return x/Math.pow(1+r8,0.125);
-  }
-  function creditSkill(s,comp,kills,x,cap,splitN,tgt){
-    if(!skillM||!comp)return;
-    const F=z=>splitN*saturate8(z/splitN,cap);
-    const Fx=(x>0&&cap>0)?F(x):0;
-    for(const c of comp){
-      if(c[0]==='FredS3'&&tgt!==-1&&tgt!==2)continue;
-      let marg=c[1];
-      if(Fx>0&&c[1]>0&&c[1]<0.999){const k=1/(1-c[1]);marg=Math.max(0,1-F(x/k)/Fx);}
-      if(c[0]==='FredS3'&&tgt===2)marg*=0.5;
-      skillM[s][c[0]]=(skillM[s][c[0]]||0)+kills*marg;
-    }
-  }
+  const magState=[0,0];
+  const useRng=!!rng;
+
   for(let turn=1;turn<=600;turn++){
-    if(frontOf(alive[0])<0||frontOf(alive[1])<0)break;
+    const a0=alive[0], a1=alive[1];
+    const f0=a0[0]>0.5?0:(a0[1]>0.5?1:(a0[2]>0.5?2:-1));
+    const f1=a1[0]>0.5?0:(a1[1]>0.5?1:(a1[2]>0.5?2:-1));
+    if(f0<0||f1<0)break;
     if(logOut)lastTurn=turn;
-    if(rng){
-      for(let s=0;s<2;s++)
-        magnusDefTurn[s]=(flags[s].Magnus&&alive[s][0]>0.5&&rng()<0.40)?50*fac[s].Magnus:0;
+    if(useRng){
+      magState[0]=flA[0][H_MAGNUS]?(a0[0]>0.5&&rng()<0.40?2:1):0;
+      magState[1]=flA[1][H_MAGNUS]?(a1[0]>0.5&&rng()<0.40?2:1):0;
     }
+    const t4_01=turn>1&&(turn%4===0||turn%4===1);
+    const t4_not3=turn>1&&turn%4!==3;
+    const hen0=(flA[0][H_HENDRIK]&&t4_01)?1:0, hen1=(flA[1][H_HENDRIK]&&t4_01)?1:0;
+    const vulOn0=(flA[1][H_VULCANUS]&&t4_not3)?1:0, vulOn1=(flA[0][H_VULCANUS]&&t4_not3)?1:0;
+
     for(let i=0;i<3;i++){
-      const fr=[frontOf(alive[0]),frontOf(alive[1])];
-      if(fr[0]<0||fr[1]<0)break;
-      const snapRow=[alive[0][i],alive[1][i]];
-      const snapAlive=[alive[0].slice(),alive[1].slice()];
-      const phaseHits=[[],[]];
-      const genBarrier=[-1,-1];
-      const pendFred=[-1,-1], pendPoison=[-1,-1], pendPoisonRows=[null,null];
-      const pendRider=[-1,-1], pendRiderRow=[-1,-1], pendRiderMult=[1,1];
-      const pendMark=[-1,-1], pendNora=[-1,-1], pendSonya=[-1,-1];
-      const pendStunRow=[-1,-1], pendEle=[-1,-1], pendAhmose=[-1,-1], pendGwen=[-1,-1];
+      const fr0=a0[0]>0.5?0:(a0[1]>0.5?1:(a0[2]>0.5?2:-1));
+      const fr1=a1[0]>0.5?0:(a1[1]>0.5?1:(a1[2]>0.5?2:-1));
+      if(fr0<0||fr1<0)break;
+      const snap00=a0[0], snap01=a0[1], snap02=a0[2];
+      const snap10=a1[0], snap11=a1[1], snap12=a1[2];
+      // e=0 は 0..19, e=1 は 20..39 を使用
+      let hCount0=0, hCount1=0;
+      let genBar0=-1, genBar1=-1;
+      let pFred0=-1, pFred1=-1, pFredM0=1, pFredM1=1;
+      let pPois0=-1, pPois1=-1, pPoisR00=false, pPoisR01=false, pPoisR10=false, pPoisR11=false;
+      let pRid0=-1, pRid1=-1, pRidRow0=-1, pRidRow1=-1, pRidM0=1, pRidM1=1;
+      let pMark0=-1, pMark1=-1, pNora0=-1, pNora1=-1, pSonya0=-1, pSonya1=-1;
+      let pStun0=-1, pStun1=-1, pEle0=-1, pEle1=-1, pAhm0=-1, pAhm1=-1, pGwen0=-1, pGwen1=-1;
+
       for(let s=0;s<2;s++){
         const e=1-s;
-        if(snapRow[s]<=0.5)continue;
+        const snapRowS=s===0?(i===0?snap00:(i===1?snap01:snap02)):(i===0?snap10:(i===1?snap11:snap12));
+        if(snapRowS<=0.5)continue;
         if(stunPending[s][i]){stunPending[s][i]=false;continue;}
-        const sm=mods[s], fl=flags[s], fle=flags[e];
-        if(i===0&&fl.Ahmose&&(cnt[s][i]+1)%4===0){
-          cnt[s][i]++;
-          pendAhmose[s]=turn+1;
+        const sm=mods[s], fl=flA[s], fle=flA[e], fcS=fcA[s], fcE=fcA[e];
+        if(i===0&&fl[H_AHMOSE]&&(cnt[s][0]+1)%4===0){
+          cnt[s][0]++;
+          if(s===0)pAhm0=turn+1; else pAhm1=turn+1;
           continue;
         }
         cnt[s][i]++;
         const c=cnt[s][i];
         let dealt=sm.dealtBy[i];
         let freyaRoll=1;
-        if(rng){
-          if(fl.Mia){const f=fac[s].Mia;dealt=(dealt/SC(1.25,f))*(rng()<0.50?(1+0.50*f):1.0);}
-          if(fl.Freya&&i===1){const f=fac[s].Freya;freyaRoll=rng()<0.50?(1+1.00*f):1.0;dealt=(dealt/SC(1.50,f))*freyaRoll;}
+        if(useRng){
+          if(fl[H_MIA]){const f=fcS[H_MIA];dealt=(dealt/SC(1.25,f))*(rng()<0.50?(1+0.50*f):1.0);}
+          if(fl[H_FREYA]&&i===1){const f=fcS[H_FREYA];freyaRoll=rng()<0.50?(1+1.00*f):1.0;dealt=(dealt/SC(1.50,f))*freyaRoll;}
         }
         const pCrit=critProb[s];
         const cFac=sm.crit
-          ?(rng?1+binomialFrac(rng,snapRow[s],pCrit)*(V3_CRITD-1):1+pCrit*(V3_CRITD-1))
+          ?(useRng?1+binomialFrac(rng,snapRowS,pCrit)*(V3_CRITD-1):1+pCrit*(V3_CRITD-1))
           :1;
         dealt*=cFac;
-        if(fl.Bradley&&turn>1&&(turn%4===0||turn%4===1))dealt*=SC(1.30,fac[s].Bradley);
-        if(fl.Jeronimo&&turn>1&&(turn%4===0||turn%4===1))dealt*=SC(1.30,fac[s].Jeronimo);
-        if(turn<=eleUntil[s])dealt*=SC(1.25,fac[s].Eleonora);
-        if(turn<=noraUntil[s])dealt*=SC(1.25,fac[s].Nora);
-        if(turn<=sonyaUntil[s])dealt*=(100+25*fac[s].Sonya+sm.atkPts)/(100+sm.atkPts);
-        if(fredDebuff[s]===turn)dealt*=SC(0.80,Math.max(fle.Fred?fac[e].Fred:0,fle.Ligeia?fac[e].Ligeia:0));
-        if(fle.Flora&&turn>1&&(turn%4===0||turn%4===1)&&i===2)dealt*=SC(0.70,fac[e].Flora);
-        if(fle.Gordon&&turn%3===0)dealt*=SC(0.70,fac[e].Gordon);
-        if(fle.Gordon&&turn>1&&(turn%4===0||turn%4===1)&&i===2)dealt*=SC(0.70,fac[e].Gordon);
-        if(poisonTurn[s]===turn&&poisonRows[s][i])dealt*=SC(0.80,fac[e].Gordon);
-        let lloydFac=1;
-        if(fle.Lloyd&&turn%3===0){
-          const baseL=sides[s].L[i]*sm.leth;
-          lloydFac=Math.pow((1+0.70*baseL/100)/(1+baseL/100),V3_STATPOW);
+        if(t4_01){
+          if(fl[H_BRADLEY])dealt*=SC(1.30,fcS[H_BRADLEY]);
+          if(fl[H_JERONIMO])dealt*=SC(1.30,fcS[H_JERONIMO]);
+          if(i===2&&fle[H_FLORA])dealt*=SC(0.70,fcE[H_FLORA]);
+          if(i===2&&fle[H_GORDON])dealt*=SC(0.70,fcE[H_GORDON]);
         }
+        if(turn<=eleUntil[s])dealt*=SC(1.25,fcS[H_ELEONORA]);
+        if(turn<=noraUntil[s])dealt*=SC(1.25,fcS[H_NORA]);
+        if(turn<=sonyaUntil[s])dealt*=(100+25*fcS[H_SONYA]+sm.atkPts)/(100+sm.atkPts);
+        if(fredDebuff[s]===turn)dealt*=fredMult[s];
+        if(fle[H_GORDON]&&turn%3===0)dealt*=SC(0.70,fcE[H_GORDON]);
+        if(poisonTurn[s]===turn&&poisonRows[s][i])dealt*=SC(0.80,fcE[H_GORDON]);
+        const lloydFac=(fle[H_LLOYD]&&turn%3===0)?lloydFacA[s][i]:1;
         let tFire=fireFacA[s][i];
-        if(rng){
+        if(useRng){
           const fc=fcs[s][i];
           if(i===1&&fc>=3){
-            const pSp=fc>=5?0.15:0.10;
-            tFire=rng()<pSp?2.0:1.0;
+            tFire=rng()<(fc>=5?0.15:0.10)?2.0:1.0;
           }else if(i===2){
             const vMul=rng()<0.10?2.0:1.0;
             const gProb=fc>=10?0.33825:(fc>=8?0.274:(fc>=5?0.15:(fc>=3?0.10:0)));
@@ -296,44 +346,86 @@ function simulate(battle,rng,ctx,logOut){
             tFire=vMul*gMul;
           }
         }
-        const aliveRatio=snapRow[s]/init[s][i];
-        let fire=initPow[s][i]*Math.pow(aliveRatio,V3_GAMMA)*V3_SCALE*offStat[s][i]*lloydFac*dealt*tFire;
+        const aliveRatio=snapRowS/init[s][i];
+        const powAlive=aliveRatio>=0.999999999?1:Math.pow(aliveRatio,V3_GAMMA);
+        let fire=initPow[s][i]*powAlive*V3_SCALE*offStat[s][i]*lloydFac*dealt*tFire;
         if(sm.hector&&c<=10){
-          if(i===0)fire*=1+2.0*fac[s].Hector*Math.pow(0.85,c-1);
-          if(i===2)fire*=1+1.0*fac[s].Hector*Math.pow(0.85,c-1);
+          if(i===0)fire*=1+2.0*fcS[H_HECTOR]*HECTOR_DECAY[c-1];
+          else if(i===2)fire*=1+1.0*fcS[H_HECTOR]*HECTOR_DECAY[c-1];
         }
-        if(fl.Wayne&&turn%4===0)fire*=SC(2.0,fac[s].Wayne);
+        if(fl[H_WAYNE]&&turn%4===0)fire*=SC(2.0,fcS[H_WAYNE]);
         const firePre=fire;
-        if(i===1&&fl.Fred&&c%4===0){fire*=SC(3.0,fac[s].Fred);pendFred[e]=turn+1;}
-        if(i===2&&fl.Xura&&c%2===0){fire*=SC(2.0,fac[s].Xura);pendRider[e]=turn+1;pendRiderRow[e]=fr[e];pendRiderMult[e]=SC(1.25,fac[s].Xura);}
-        if(i===2&&fl.Blanchette&&c%3===0)fire*=SC(1.75,fac[s].Blanchette);
-        if(i===1&&fl.Gordon&&c%2===0){fire*=SC(2.0,fac[s].Gordon);pendPoison[e]=turn+1;pendPoisonRows[e]=[fr[e]===0,fr[e]===1,true];}
-        if(i===1&&fl.Gordon&&turn%3===0)fire*=SC(2.5,fac[s].Gordon);
-        if(i===1&&fl.Sonya&&c%2===0){fire*=SC(1.75,fac[s].Sonya);pendSonya[s]=turn+1;}
-        if(i===1&&fl.Sonya&&turn%5===0){fire*=SC(2.5,fac[s].Sonya);pendStunRow[e]=fr[e];}
-        if(i===1&&fl.Nora&&c%5===0)pendNora[s]=turn+1;
-        if(i===1&&fl.Renee&&turn%2===0)pendMark[e]=turn+1;
-        if(i===0&&fl.Eleonora&&c%5===0)pendEle[s]=turn+1;
-        if(i===1&&fl.Lloyd&&turn%3===0)fire*=SC(2.5,fac[s].Lloyd);
-        if(i===2&&fl.Rufus){fire*=SC(1.60,fac[s].Rufus);pendRider[e]=turn+1;pendRiderRow[e]=fr[e];pendRiderMult[e]=SC(1.25,fac[s].Rufus);}
-        if(i===0&&fl.Ahmose){fire*=SC(1.60,fac[s].Ahmose);pendRider[e]=turn+1;pendRiderRow[e]=fr[e];pendRiderMult[e]=SC(1.25,fac[s].Ahmose);}
-        if(i===2&&fl.Lynn)fire*=(100+sm.atkPts+5*fac[s].Lynn*Math.floor((c-1)/3))/(100+sm.atkPts);
-        if(fl.Gwen&&c%5===0){fire*=SC(2.0,fac[s].Gwen);pendGwen[e]=turn+1;}
-        if(i===2&&fl.Ligeia&&c%2===0){fire*=SC(3.0,fac[s].Ligeia);pendRider[e]=turn+1;pendRiderRow[e]=fr[e];pendRiderMult[e]=SC(1.25,fac[s].Ligeia);pendFred[e]=turn+1;}
-        if(i===1&&fl.Dominic){pendRider[e]=turn+1;pendRiderRow[e]=fr[e];pendRiderMult[e]=SC(1.25,fac[s].Dominic);}
-        if(fl.Vulcanus&&c%5===0){fire*=SC(2.0,fac[s].Vulcanus);pendGwen[e]=turn+1;}
-        if(i===2&&fl.Vulcanus&&turn%4===0)fire*=(100+sm.atkPts+60*fac[s].Vulcanus)/(100+sm.atkPts);
-        const compGlobal=logOut?[]:null, compMain=logOut?[]:null;
+        const frE=e===0?fr0:fr1;
+        const snapE1=e===0?snap01:snap11, snapE2=e===0?snap02:snap12, snapE0=e===0?snap00:snap10;
+        if(i===1&&fl[H_FRED]&&c%4===0){
+          fire*=SC(3.0,fcS[H_FRED]);
+          const fm=SC(0.80,fcS[H_FRED]);
+          if(e===0){pFred0=turn+1;pFredM0*=fm;}else{pFred1=turn+1;pFredM1*=fm;}
+        }
+        if(i===2&&fl[H_XURA]&&c%2===0){
+          fire*=SC(2.0,fcS[H_XURA]);
+          const rm=SC(1.25,fcS[H_XURA]);
+          if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;}else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;}
+        }
+        if(i===2&&fl[H_BLANCHETTE]&&c%3===0)fire*=SC(1.75,fcS[H_BLANCHETTE]);
+        if(i===1&&fl[H_GORDON]&&c%2===0){
+          fire*=SC(2.0,fcS[H_GORDON]);
+          if(e===0){pPois0=turn+1;pPoisR00=(frE===0);pPoisR01=(frE===1);}
+          else{pPois1=turn+1;pPoisR10=(frE===0);pPoisR11=(frE===1);}
+        }
+        if(i===1&&fl[H_GORDON]&&turn%3===0)fire*=SC(2.5,fcS[H_GORDON]);
+        if(i===1&&fl[H_SONYA]&&c%2===0){fire*=SC(1.75,fcS[H_SONYA]);if(s===0)pSonya0=turn+1;else pSonya1=turn+1;}
+        if(i===1&&fl[H_SONYA]&&turn%5===0){fire*=SC(2.5,fcS[H_SONYA]);if(e===0)pStun0=frE;else pStun1=frE;}
+        if(i===1&&fl[H_NORA]&&c%5===0){if(s===0)pNora0=turn+1;else pNora1=turn+1;}
+        if(i===1&&fl[H_RENEE]&&turn%2===0){if(e===0)pMark0=turn+1;else pMark1=turn+1;}
+        if(i===0&&fl[H_ELEONORA]&&c%5===0){if(s===0)pEle0=turn+1;else pEle1=turn+1;}
+        if(i===1&&fl[H_LLOYD]&&turn%3===0)fire*=SC(2.5,fcS[H_LLOYD]);
+        if(i===2&&fl[H_RUFUS]){
+          fire*=SC(1.60,fcS[H_RUFUS]);
+          const rm=SC(1.25,fcS[H_RUFUS]);
+          if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;}else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;}
+        }
+        if(i===0&&fl[H_AHMOSE]){
+          fire*=SC(1.60,fcS[H_AHMOSE]);
+          const rm=SC(1.25,fcS[H_AHMOSE]);
+          if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;}else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;}
+        }
+        if(i===2&&fl[H_LYNN])fire*=(100+sm.atkPts+5*fcS[H_LYNN]*Math.floor((c-1)/3))/(100+sm.atkPts);
+        if(fl[H_GWEN]&&c%5===0){fire*=SC(2.0,fcS[H_GWEN]);if(e===0)pGwen0=turn+1;else pGwen1=turn+1;}
+        if(i===2&&fl[H_LIGEIA]&&c%2===0){
+          fire*=SC(3.0,fcS[H_LIGEIA]);
+          const rm=SC(1.25,fcS[H_LIGEIA]), fm=SC(0.80,fcS[H_LIGEIA]);
+          if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;pFred0=turn+1;pFredM0*=fm;}
+          else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;pFred1=turn+1;pFredM1*=fm;}
+        }
+        if(i===1&&fl[H_DOMINIC]){
+          const rm=SC(1.25,fcS[H_DOMINIC]);
+          if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;}else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;}
+        }
+        if(fl[H_VULCANUS]&&c%5===0){fire*=SC(2.0,fcS[H_VULCANUS]);if(e===0)pGwen0=turn+1;else pGwen1=turn+1;}
+        if(i===2&&fl[H_VULCANUS]&&turn%4===0)fire*=(100+sm.atkPts+60*fcS[H_VULCANUS])/(100+sm.atkPts);
+
+        let compGlobal=null, compMain=null;
         if(logOut){
+          compGlobal=[]; compMain=[];
           const addComp=(arr,label,extra)=>{
-            const ex=arr.find(c=>c[0]===label);
+            const ex=arr.find(x=>x[0]===label);
             if(ex)ex[1]=1-(1-ex[1])*(1-extra); else arr.push([label,extra]);
           };
-          if(fl.Hector){const f=fac[s].Hector,ef=1+0.25*f;addComp(compGlobal,'HectorS3',(ef-1)/ef);}
-          for(const c of compGlobal)compMain.push(c.slice());
-          if(fl.Mia){const f=fac[s].Mia,ef=1+0.25*f;addComp(compMain,'MiaS2',(ef-1)/ef);}
-          if(sm.crit&&cFac>1)addComp(compMain,fl.Gregory?'GregoryCrit':'WayneCrit',(cFac-1)/cFac);
-          if(fl.Freya&&i===1){const f=fac[s].Freya,ef=1+0.5*f;addComp(compMain,'FreyaS2',(ef-1)/ef);}
+          if(fl[H_HECTOR]){const f=fcS[H_HECTOR],ef=1+0.25*f;addComp(compGlobal,'HectorS3',(ef-1)/ef);}
+          for(const x of compGlobal)compMain.push(x.slice());
+          if(fl[H_MIA]){const f=fcS[H_MIA],ef=1+0.25*f;addComp(compMain,'MiaS2',(ef-1)/ef);}
+          if(sm.crit&&cFac>1){
+            const totShare=(cFac-1)/cFac;
+            const pg=ctx.pGreg[s], pw=ctx.pWayn[s], ps=pg+pw;
+            if(pg>0&&pw>0&&ps>0){
+              addComp(compMain,'GregoryCrit',totShare*(pg/ps));
+              addComp(compMain,'WayneCrit',totShare*(pw/ps));
+            }else{
+              addComp(compMain,fl[H_GREGORY]?'GregoryCrit':'WayneCrit',totShare);
+            }
+          }
+          if(fl[H_FREYA]&&i===1){const f=fcS[H_FREYA],ef=1+0.5*f;addComp(compMain,'FreyaS2',(ef-1)/ef);}
           {const fc=fcs[s][i];
            if(i===2){
              addComp(compMain,'Volley',1-1/1.10);
@@ -344,158 +436,236 @@ function simulate(battle,rng,ctx,logOut){
              addComp(compMain,'FlameLance',1-1/k);
            }}
           const pulse=(label,k)=>{if(k>1)addComp(compMain,label,(k-1)/k);};
-          if(i===1&&fl.Fred&&c%4===0)pulse('FredS3',SC(3.0,fac[s].Fred));
-          if(i===2&&fl.Xura&&c%2===0)pulse('XuraS2',SC(2.0,fac[s].Xura));
-          if(i===2&&fl.Blanchette&&c%3===0)pulse('BlancheS2',SC(1.75,fac[s].Blanchette));
-          if(i===1&&fl.Gordon&&c%2===0)pulse('GordonPulse',SC(2.0,fac[s].Gordon));
-          if(i===1&&fl.Gordon&&turn%3===0)pulse('GordonPulse',SC(2.5,fac[s].Gordon));
-          if(i===1&&fl.Sonya&&c%2===0)pulse('SonyaPulse',SC(1.75,fac[s].Sonya));
-          if(i===1&&fl.Sonya&&turn%5===0)pulse('SonyaPulse',SC(2.5,fac[s].Sonya));
-          if(i===1&&fl.Lloyd&&turn%3===0)pulse('LloydPulse',SC(2.5,fac[s].Lloyd));
-          if(i===2&&fl.Rufus)pulse('RufusPulse',SC(1.60,fac[s].Rufus));
-          if(i===0&&fl.Ahmose)pulse('AhmosePulse',SC(1.60,fac[s].Ahmose));
-          if(fl.Gwen&&c%5===0)pulse('GwenPulse',SC(2.0,fac[s].Gwen));
-          if(fl.Wayne&&turn%4===0)pulse('WaynePulse',SC(2.0,fac[s].Wayne));
-          if(sm.hector&&c<=10&&(i===0||i===2))pulse('HectorS2',1+(i===0?2.0:1.0)*fac[s].Hector*Math.pow(0.85,c-1));
-          if(i===2&&fl.Lynn)pulse('LynnPulse',(100+sm.atkPts+5*fac[s].Lynn*Math.floor((c-1)/3))/(100+sm.atkPts));
-          if(i===2&&fl.Ligeia&&c%2===0)pulse('LigeiaPulse',SC(3.0,fac[s].Ligeia));
-          if(fl.Vulcanus&&c%5===0)pulse('VulcanusPulse',SC(2.0,fac[s].Vulcanus));
+          if(i===1&&fl[H_FRED]&&c%4===0)pulse('FredS3',SC(3.0,fcS[H_FRED]));
+          if(i===2&&fl[H_XURA]&&c%2===0)pulse('XuraS2',SC(2.0,fcS[H_XURA]));
+          if(i===2&&fl[H_BLANCHETTE]&&c%3===0)pulse('BlancheS2',SC(1.75,fcS[H_BLANCHETTE]));
+          if(i===1&&fl[H_GORDON]&&c%2===0)pulse('GordonPulse',SC(2.0,fcS[H_GORDON]));
+          if(i===1&&fl[H_GORDON]&&turn%3===0)pulse('GordonPulse',SC(2.5,fcS[H_GORDON]));
+          if(i===1&&fl[H_SONYA]&&c%2===0)pulse('SonyaPulse',SC(1.75,fcS[H_SONYA]));
+          if(i===1&&fl[H_SONYA]&&turn%5===0)pulse('SonyaPulse',SC(2.5,fcS[H_SONYA]));
+          if(i===1&&fl[H_LLOYD]&&turn%3===0)pulse('LloydPulse',SC(2.5,fcS[H_LLOYD]));
+          if(i===2&&fl[H_RUFUS])pulse('RufusPulse',SC(1.60,fcS[H_RUFUS]));
+          if(i===0&&fl[H_AHMOSE])pulse('AhmosePulse',SC(1.60,fcS[H_AHMOSE]));
+          if(fl[H_GWEN]&&c%5===0)pulse('GwenPulse',SC(2.0,fcS[H_GWEN]));
+          if(fl[H_WAYNE]&&turn%4===0)pulse('WaynePulse',SC(2.0,fcS[H_WAYNE]));
+          if(sm.hector&&c<=10&&(i===0||i===2))pulse('HectorS2',1+(i===0?2.0:1.0)*fcS[H_HECTOR]*HECTOR_DECAY[c-1]);
+          if(i===2&&fl[H_LYNN])pulse('LynnPulse',(100+sm.atkPts+5*fcS[H_LYNN]*Math.floor((c-1)/3))/(100+sm.atkPts));
+          if(i===2&&fl[H_LIGEIA]&&c%2===0)pulse('LigeiaPulse',SC(3.0,fcS[H_LIGEIA]));
+          if(fl[H_VULCANUS]&&c%5===0)pulse('VulcanusPulse',SC(2.0,fcS[H_VULCANUS]));
         }
-        const compExtraHit=label=>logOut?[[label,1]].concat(compGlobal.map(c=>c.slice())):null;
+
+        const pushHit=(tgt,fVal,src,isSk,ext,comp)=>{
+          const idx=e===0?(hCount0++):(20+(hCount1++));
+          _hTgt[idx]=tgt; _hFire[idx]=fVal; _hSrc[idx]=src; _hSkill[idx]=isSk; _hExtra[idx]=ext;
+          if(logOut)_hComp[idx]=comp;
+        };
+        const compExtraHit=label=>logOut?[[label,1]].concat(compGlobal.map(x=>x.slice())):null;
+
         let chan=firePre;
-        if(fl.Reina)chan/=SC(1.30,fac[s].Reina);
-        if(fl.Cara)chan/=SC(1.30,fac[s].Cara);
+        if(fl[H_REINA])chan/=SC(1.30,fcS[H_REINA]);
+        if(fl[H_CARA])chan/=SC(1.30,fcS[H_CARA]);
         if(sm.crit)chan/=cFac;
-        if(fl.Freya&&i===1)chan/=(rng?freyaRoll:SC(1.50,fac[s].Freya));
+        if(fl[H_FREYA]&&i===1)chan/=(useRng?freyaRoll:SC(1.50,fcS[H_FREYA]));
         let main=fire;
-        if(i===1&&snapAlive[e][2]>0.5&&fr[e]!==2){
-          if(rng){
+        if(i===1&&snapE2>0.5&&frE!==2){
+          if(useRng){
             if(rng()<0.20){
-              phaseHits[e].push([s,2,fire,1,false,1.0,compMain]);
+              pushHit(2,fire,1,0,1.0,compMain);
               main=0;
             }
           }else{
-            phaseHits[e].push([s,2,fire*0.20,1,false,1.0,compMain]);
+            pushHit(2,fire*0.20,1,0,1.0,compMain);
             main=fire*0.80;
           }
         }
-        const reneeExtra=(markTurn[e]===turn&&i===1&&fl.Renee)?SC(3.0,fac[s].Renee)*SC(2.5,fac[s].Renee):1.0;
-        if(main>0)phaseHits[e].push([s,-1,main,i,false,reneeExtra,compMain]);
-        if(i===0&&fl.Gatot){
-          const hp0=unitHP(s,0,0,turn);
-          genBarrier[s]=0.30*fac[s].Gatot*fire/hp0;
+        const reneeExtra=(markTurn[e]===turn&&i===1&&fl[H_RENEE])?SC(3.0,fcS[H_RENEE])*SC(2.5,fcS[H_RENEE]):1.0;
+        if(main>0)pushHit(-1,main,i,0,reneeExtra,compMain);
+        if(i===0&&(fl[H_GATOT]||fl[H_ELIF])){
+          const henS=s===0?hen0:hen1, vulS=s===0?vulOn0:vulOn1;
+          const hp0=hpTable[(s*3)*12+magState[s]*4+henS*2+vulS];
+          const fb=fl[H_ELIF]?fcS[H_ELIF]:fcS[H_GATOT];
+          if(s===0)genBar0=0.30*fb*fire/hp0; else genBar1=0.30*fb*fire/hp0;
         }
-        if(i===0&&fl.Elif){
-          const hp0=unitHP(s,0,0,turn);
-          genBarrier[s]=0.30*fac[s].Elif*fire/hp0;
+        if(i===2&&fl[H_HENDRIK]&&turn%3===0){
+          const skF=chan*0.40*fcS[H_HENDRIK]*sm.skillMult;
+          if(snapE0>0.5)pushHit(0,skF,2,1,1.0,compExtraHit('HendrikS3'));
+          if(snapE1>0.5)pushHit(1,skF,2,1,1.0,compExtraHit('HendrikS3'));
+          if(snapE2>0.5)pushHit(2,skF,2,1,1.0,compExtraHit('HendrikS3'));
         }
-        if(i===2&&fl.Hendrik&&turn%3===0){
-          for(let t=0;t<3;t++)if(snapAlive[e][t]>0.5)phaseHits[e].push([s,t,chan*0.40*fac[s].Hendrik*sm.skillMult,2,true,1.0,compExtraHit('HendrikS3')]);
+        if(i===2&&c%2===0&&(fl[H_BLANCHETTE]||fl[H_WAYNE])){
+          const isBl=fl[H_BLANCHETTE];
+          const fbw=isBl?fcS[H_BLANCHETTE]:fcS[H_WAYNE];
+          const lbl=isBl?'BlancheS3':'WaynePen';
+          if(snapE1>0.5)pushHit(1,chan*0.40*fbw*sm.skillMult,2,1,1.0,compExtraHit(lbl));
+          if(snapE2>0.5)pushHit(2,chan*0.20*fbw*sm.skillMult,2,1,1.0,compExtraHit(lbl));
         }
-        if(i===2&&c%2===0&&(fl.Blanchette||fl.Wayne)){
-          const fbw=fac[s][fl.Blanchette?"Blanchette":"Wayne"];
-          if(snapAlive[e][1]>0.5)phaseHits[e].push([s,1,chan*0.40*fbw*sm.skillMult,2,true,1.0,compExtraHit(fl.Blanchette?'BlancheS3':'WaynePen')]);
-          if(snapAlive[e][2]>0.5)phaseHits[e].push([s,2,chan*0.20*fbw*sm.skillMult,2,true,1.0,compExtraHit(fl.Blanchette?'BlancheS3':'WaynePen')]);
+        if(i===1&&fl[H_NORA]){
+          const skF=chan*0.20*fcS[H_NORA]*sm.skillMult;
+          if(snapE0>0.5)pushHit(0,skF,1,1,1.0,compExtraHit('NoraPulse'));
+          if(snapE1>0.5)pushHit(1,skF,1,1,1.0,compExtraHit('NoraPulse'));
+          if(snapE2>0.5)pushHit(2,skF,1,1,1.0,compExtraHit('NoraPulse'));
         }
-        if(i===1&&fl.Nora){
-          for(let t=0;t<3;t++)if(snapAlive[e][t]>0.5)phaseHits[e].push([s,t,chan*0.20*fac[s].Nora*sm.skillMult,1,true,1.0,compExtraHit('NoraPulse')]);
+        if(i===2&&fl[H_GWEN]&&c%4===0){
+          const skF=chan*0.50*fcS[H_GWEN]*sm.skillMult;
+          if(snapE0>0.5)pushHit(0,skF,2,1,1.0,compExtraHit('GwenPulse'));
+          if(snapE1>0.5)pushHit(1,skF,2,1,1.0,compExtraHit('GwenPulse'));
+          if(snapE2>0.5)pushHit(2,skF,2,1,1.0,compExtraHit('GwenPulse'));
         }
-        if(i===2&&fl.Gwen&&c%4===0){
-          for(let t=0;t<3;t++)if(snapAlive[e][t]>0.5)phaseHits[e].push([s,t,chan*0.50*fac[s].Gwen*sm.skillMult,2,true,1.0,compExtraHit('GwenPulse')]);
-        }
-        if(i===2&&c%2===0&&fl.Cara){
-          if(snapAlive[e][1]>0.5)phaseHits[e].push([s,1,chan*0.40*fac[s].Cara*sm.skillMult,2,true,1.0,compExtraHit('CaraS3')]);
-          if(snapAlive[e][2]>0.5)phaseHits[e].push([s,2,chan*0.20*fac[s].Cara*sm.skillMult,2,true,1.0,compExtraHit('CaraS3')]);
+        if(i===2&&c%2===0&&fl[H_CARA]){
+          const fcC=fcS[H_CARA];
+          if(snapE1>0.5)pushHit(1,chan*0.40*fcC*sm.skillMult,2,1,1.0,compExtraHit('CaraS3'));
+          if(snapE2>0.5)pushHit(2,chan*0.20*fcC*sm.skillMult,2,1,1.0,compExtraHit('CaraS3'));
         }
       }
+
       for(let e=0;e<2;e++){
+        const hCount=e===0?hCount0:hCount1;
+        if(hCount===0)continue;
+        const baseIdx=e===0?0:20;
         const s=1-e;
-        for(const h of phaseHits[e]){
-          let tgt=h[1], remFrac=1.0, totalVolleyFire=h[2], src=h[3], isSkill=h[4], extra=h[5];
-          let startRow=tgt===-1?frontOf(alive[e]):tgt;
-          if(startRow<0)continue;
-          const maxRow=startRow; // v93.3: 余剰ダメージは後ろの行へ持ち越さない（攻撃対象仕様）
-          for(let t=startRow;t<=maxRow&&remFrac>1e-9;t++){
-            if(alive[e][t]<=0)continue;
-            if(logOut)hitsRow[e][t]++;
-            const curFrE=frontOf(alive[e]);
-            let mlt=takenMult(s,e,t,curFrE>=0?curFrE:fr[e],turn)*vsA[s][src*3+t];
-            if((src===0&&t===1)||(src===1&&t===2)||(src===2&&t===0))mlt*=1.10;
-            if(t===startRow)mlt*=extra;
-            if(isSkill&&t===0&&flags[e].WuMing)mlt*=SC(0.70,fac[e].WuMing)/SC(0.75,fac[e].WuMing);
-            if(isSkill&&t===0&&flags[e].Hervor)mlt*=SC(0.70,fac[e].Hervor)/SC(0.75,fac[e].Hervor);
-            if(!isSkill&&flags[e].Reina){
-              if(rng){if(rng()<0.20*fac[e].Reina)mlt=0;}
-              else mlt*=SC(0.80,fac[e].Reina);
+        const ae=alive[e], ie=init[e], totIe=totInit[e];
+        const flS=flA[s], flE=flA[e], fcS=fcA[s], fcE=fcA[e];
+        const tbS=takenBase[s], tfE=takenFacA[e], vsS=vsA[s], fcsE=fcs[e];
+        const henE=e===0?hen0:hen1, vulE=e===0?vulOn0:vulOn1, magE=magState[e];
+        const frInitE=e===0?fr0:fr1;
+
+        for(let hi=0;hi<hCount;hi++){
+          const idx=baseIdx+hi;
+          const tgt=_hTgt[idx], totalVolleyFire=_hFire[idx], src=_hSrc[idx], isSkill=_hSkill[idx]===1, extra=_hExtra[idx];
+          const curFrE=ae[0]>0.5?0:(ae[1]>0.5?1:(ae[2]>0.5?2:-1));
+          const t=tgt===-1?curFrE:tgt;
+          if(t<0||ae[t]<=0)continue;
+          if(logOut)hitsRow[e][t]++;
+
+          const effFrE=curFrE>=0?curFrE:frInitE;
+          let mlt=tbS[t];
+          if(useRng){
+            if(flS[H_MIA]){const f=fcS[H_MIA];mlt=(mlt/SC(1.25,f))*(rng()<0.50?(1+0.50*f):1.0);}
+            if(flE[H_MIA]){const f=fcE[H_MIA];mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
+            if(flE[H_HECTOR]){const f=fcE[H_HECTOR];mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
+            if(flE[H_GISELA]){const f=fcE[H_GISELA];mlt=(mlt/SC(0.80,f))*(rng()<0.40?(1-0.50*f):1.0);}
+          }
+          if(turn<=noraUntil[e])mlt*=SC(0.75,fcE[H_NORA]);
+          if(t4_01&&t===0){
+            if(flS[H_GORDON])mlt*=SC(1.30,fcS[H_GORDON]);
+            if(flS[H_FLORA])mlt*=SC(1.30,fcS[H_FLORA]);
+          }
+          if(riderTurn[e]===turn&&riderRow[e]===t)mlt*=riderMult[e];
+          if(turn<=eleUntil[e])mlt*=SC(0.75,fcE[H_ELEONORA]);
+          if(turn<=ahmoseUntil[e])mlt*=(t===0?SC(0.30,fcE[H_AHMOSE]):SC(0.70,fcE[H_AHMOSE]));
+          if(gwenUntil[e]===turn&&t===effFrE)mlt*=SC(1.15,Math.max(flS[H_GWEN]?fcS[H_GWEN]:0,flS[H_VULCANUS]?fcS[H_VULCANUS]:0));
+          if(markTurn[e]===turn&&t===effFrE)mlt*=SC(1.75,fcS[H_RENEE]);
+
+          mlt*=vsS[src*3+t]*extra;
+          if(isSkill&&t===0){
+            if(flE[H_WUMING])mlt*=SC(0.70,fcE[H_WUMING])/SC(0.75,fcE[H_WUMING]);
+            if(flE[H_HERVOR])mlt*=SC(0.70,fcE[H_HERVOR])/SC(0.75,fcE[H_HERVOR]);
+          }
+          if(!isSkill&&flE[H_REINA]){
+            if(useRng){if(rng()<0.20*fcE[H_REINA])mlt=0;}
+            else mlt*=SC(0.80,fcE[H_REINA]);
+          }
+          if(mlt<=0)continue;
+
+          let tTaken=tfE[t];
+          if(useRng){
+            const fc=fcsE[t];
+            if(t===0&&fc>=3){
+              const pSh=fc>=5?0.45:0.30;
+              const red=fc>=10?0.425:(fc>=8?(0.1725/0.45):0.30);
+              tTaken=rng()<pSh?(1-red):1.0;
+            }else if(t===1&&fc>=8){
+              tTaken=rng()<(fc>=10?0.15:0.10)?0.50:1.0;
             }
-            if(mlt<=0){remFrac=0;break;}
-            let tTaken=takenFacA[e][t];
-            if(rng){
-              const fc=fcs[e][t];
-              if(t===0&&fc>=3){
-                const pSh=fc>=5?0.45:0.30;
-                const red=fc>=10?0.425:(fc>=8?(0.1725/0.45):0.30);
-                tTaken=rng()<pSh?(1-red):1.0;
-              }else if(t===1&&fc>=8){
-                const pF=fc>=10?0.15:0.10;
-                tTaken=rng()<pF?0.50:1.0;
+          }
+          let hp=hpTable[(e*3+t)*12+magE*4+henE*2+vulE];
+          if(src===1&&t===0)hp*=SPEAR_VS_SHIELD_HP;
+          const etaR=ae[t]/Math.max(1,ie[t]);
+          const etaFac=etaR>=0.999999999?1:Math.pow(etaR>1e-4?etaR:1e-4,V3_ETA);
+          const capScale=V3_SOFTCAP*((1-V3_WROW)*(totIe*0.5)+V3_WROW*ie[t])*(t===1?1.15:(t===2?0.85:1));
+          const cap=capScale>100?capScale:100;
+          const rawX=totalVolleyFire*mlt*tTaken*etaFac/hp;
+          let availKills=t===0?2*saturate8(rawX*0.5,cap):saturate8(rawX,cap);
+          if(availKills<=0)continue;
+
+          if(t===0){
+            if(e===0){
+              if(barrier0>0&&turn<=barrierUntil0){
+                if(barrier0>=availKills){
+                  if(logOut)barAbs[0]+=availKills;
+                  barrier0-=availKills;
+                  continue;
+                }else{
+                  if(logOut)barAbs[0]+=barrier0;
+                  availKills-=barrier0;
+                  barrier0=0;
+                }
               }
-            }
-            const hp=unitHP(e,t,src,turn);
-            const etaFac=Math.pow(Math.max(1e-4,alive[e][t]/Math.max(1,init[e][t])),V3_ETA);
-            const capScale=V3_SOFTCAP*((1-V3_WROW)*(totInit[e]*0.5)+V3_WROW*init[e][t])*(t===1?1.15:(t===2?0.85:1)); // v93.2: 行別飽和キャップ（槍1.15/弓0.85）
-            const fullVolleyKills=t===0?2*saturate8(totalVolleyFire*mlt*tTaken*etaFac/hp/2,Math.max(100,capScale)):saturate8(totalVolleyFire*mlt*tTaken*etaFac/hp,Math.max(100,capScale));
-            let availKills=remFrac*fullVolleyKills;
-            if(availKills<=0)break;
-            if(t===0&&barrier[e]>0&&turn<=barrierUntil[e]){
-              if(barrier[e]>=availKills){
-                if(logOut)barAbs[e]+=availKills;
-                barrier[e]-=availKills;
-                remFrac=0;
-                break;
-              }else{
-                if(logOut)barAbs[e]+=barrier[e];
-                const fracAbs=barrier[e]/fullVolleyKills;
-                availKills-=barrier[e];
-                barrier[e]=0;
-                remFrac=Math.max(0,remFrac-fracAbs);
-              }
-            }
-            if(availKills<=alive[e][t]){
-              alive[e][t]-=availKills;
-              if(logOut){
-                const ch=isSkill?2:(tgt===2?1:0);
-                chKills[s][ch]+=availKills; srcKills[s][src]+=availKills; creditSkill(s,h[6],availKills,totalVolleyFire*mlt*tTaken*etaFac/hp,Math.max(100,capScale),t===0?2:1,h[1]);
-                if(wipeTurn[e][t]===0&&alive[e][t]<=0.5)wipeTurn[e][t]=turn;
-              }
-              remFrac=0;
             }else{
-              const killedNow=alive[e][t];
-              const fracUsed=killedNow/fullVolleyKills;
-              alive[e][t]=0;
-              if(logOut){
-                const ch=isSkill?2:(tgt===2?1:0);
-                chKills[s][ch]+=killedNow; srcKills[s][src]+=killedNow; creditSkill(s,h[6],killedNow,totalVolleyFire*mlt*tTaken*etaFac/hp,Math.max(100,capScale),t===0?2:1,h[1]);
-                if(wipeTurn[e][t]===0)wipeTurn[e][t]=turn;
+              if(barrier1>0&&turn<=barrierUntil1){
+                if(barrier1>=availKills){
+                  if(logOut)barAbs[1]+=availKills;
+                  barrier1-=availKills;
+                  continue;
+                }else{
+                  if(logOut)barAbs[1]+=barrier1;
+                  availKills-=barrier1;
+                  barrier1=0;
+                }
               }
-              remFrac=Math.max(0,remFrac-fracUsed);
+            }
+          }
+          if(availKills<=ae[t]){
+            ae[t]-=availKills;
+            if(logOut){
+              const ch=isSkill?2:(tgt===2?1:0);
+              chKills[s][ch]+=availKills; srcKills[s][src]+=availKills; _creditSkill(skillM,s,_hComp[idx],availKills,rawX,cap,t===0?2:1,tgt);
+              if(wipeTurn[e][t]===0&&ae[t]<=0.5)wipeTurn[e][t]=turn;
+            }
+          }else{
+            const killedNow=ae[t];
+            ae[t]=0;
+            if(logOut){
+              const ch=isSkill?2:(tgt===2?1:0);
+              chKills[s][ch]+=killedNow; srcKills[s][src]+=killedNow; _creditSkill(skillM,s,_hComp[idx],killedNow,rawX,cap,t===0?2:1,tgt);
+              if(wipeTurn[e][t]===0)wipeTurn[e][t]=turn;
             }
           }
         }
       }
-      for(let x=0;x<2;x++){
-        if(genBarrier[x]>=0){barrier[x]=genBarrier[x];barrierUntil[x]=turn+1;}
-        if(pendFred[x]>=0)fredDebuff[x]=pendFred[x];
-        if(pendPoison[x]>=0){poisonTurn[x]=pendPoison[x];poisonRows[x]=pendPoisonRows[x];}
-        if(pendRider[x]>=0){riderTurn[x]=pendRider[x];riderRow[x]=pendRiderRow[x];riderMult[x]=pendRiderMult[x];}
-        if(pendMark[x]>=0)markTurn[x]=pendMark[x];
-        if(pendNora[x]>=0)noraUntil[x]=pendNora[x];
-        if(pendSonya[x]>=0)sonyaUntil[x]=pendSonya[x];
-        if(pendStunRow[x]>=0)stunPending[x][pendStunRow[x]]=true;
-        if(pendEle[x]>=0)eleUntil[x]=pendEle[x];
-        if(pendAhmose[x]>=0)ahmoseUntil[x]=pendAhmose[x];
-        if(pendGwen[x]>=0)gwenUntil[x]=pendGwen[x];
+
+      if(genBar0>=0){barrier0=genBar0;barrierUntil0=turn+1;}
+      if(genBar1>=0){barrier1=genBar1;barrierUntil1=turn+1;}
+      if(pFred0>=0){
+        if(fredDebuff[0]===turn+1)fredMult[0]*=pFredM0; else{fredDebuff[0]=turn+1;fredMult[0]=pFredM0;}
       }
+      if(pFred1>=0){
+        if(fredDebuff[1]===turn+1)fredMult[1]*=pFredM1; else{fredDebuff[1]=turn+1;fredMult[1]=pFredM1;}
+      }
+      if(pPois0>=0){poisonTurn[0]=pPois0;poisonRows[0][0]=pPoisR00;poisonRows[0][1]=pPoisR01;poisonRows[0][2]=true;}
+      if(pPois1>=0){poisonTurn[1]=pPois1;poisonRows[1][0]=pPoisR10;poisonRows[1][1]=pPoisR11;poisonRows[1][2]=true;}
+      if(pRid0>=0){
+        if(riderTurn[0]===turn+1&&riderRow[0]===pRidRow0)riderMult[0]*=pRidM0;
+        else{riderTurn[0]=pRid0;riderRow[0]=pRidRow0;riderMult[0]=pRidM0;}
+      }
+      if(pRid1>=0){
+        if(riderTurn[1]===turn+1&&riderRow[1]===pRidRow1)riderMult[1]*=pRidM1;
+        else{riderTurn[1]=pRid1;riderRow[1]=pRidRow1;riderMult[1]=pRidM1;}
+      }
+      if(pMark0>=0)markTurn[0]=pMark0;
+      if(pMark1>=0)markTurn[1]=pMark1;
+      if(pNora0>=0)noraUntil[0]=pNora0;
+      if(pNora1>=0)noraUntil[1]=pNora1;
+      if(pSonya0>=0)sonyaUntil[0]=pSonya0;
+      if(pSonya1>=0)sonyaUntil[1]=pSonya1;
+      if(pStun0>=0)stunPending[0][pStun0]=true;
+      if(pStun1>=0)stunPending[1][pStun1]=true;
+      if(pEle0>=0)eleUntil[0]=pEle0;
+      if(pEle1>=0)eleUntil[1]=pEle1;
+      if(pAhm0>=0)ahmoseUntil[0]=pAhm0;
+      if(pAhm1>=0)ahmoseUntil[1]=pAhm1;
+      if(pGwen0>=0)gwenUntil[0]=pGwen0;
+      if(pGwen1>=0)gwenUntil[1]=pGwen1;
     }
   }
   if(logOut){
@@ -505,14 +675,14 @@ function simulate(battle,rng,ctx,logOut){
     logOut.srcKills=srcKills;
     logOut.barAbs=barAbs;
     logOut.skillMarg=skillM;
-    logOut.cnt=[cnt[0].slice(),cnt[1].slice()];
+    logOut.cnt=[cnt0.slice(),cnt1.slice()];
     logOut.hitsRow=hitsRow;
+    for(let k=0;k<40;k++)_hComp[k]=null;
   }
   return [
-    [0,1,2].map(i=>init[0][i]>0?1-alive[0][i]/init[0][i]:0),
-    [0,1,2].map(i=>init[1][i]>0?1-alive[1][i]/init[1][i]:0)
+    [n00>0?1-alive[0][0]/n00:0, n01>0?1-alive[0][1]/n01:0, n02>0?1-alive[0][2]/n02:0],
+    [n10>0?1-alive[1][0]/n10:0, n11>0?1-alive[1][1]/n11:0, n12>0?1-alive[1][2]/n12:0]
   ];
 }
 
 /* 配布版: 記録戦データは同梱しない */
-
