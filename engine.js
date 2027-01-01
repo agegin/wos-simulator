@@ -1,7 +1,7 @@
-// ---- v93.6 / v178 3フェーズ対称同時解決エンジン（高速化版：事前計算＆ゼロアロケーションループ） ----
+// ---- v93.12 / v178 3フェーズ対称同時解決エンジン（高速化版：事前計算＆ゼロアロケーションループ） ----
 // ホワサバ仕様厳守（通常攻撃の先頭集中 BETA=0・兵種基礎表・兵種スキル・英雄スキル倍率と周期は完全固定）。
-const V3_SCALE=0.02239948245120188, V3_SOFTCAP=0.03202545753477816, V3_ALPHA=0.6830381564945109, V3_GAMMA=0.5373397329344912,
-      V3_ETA=0.33185052563286077, V3_WROW=0.5093168945214938, V3_PSAT=8.189636660982167, V3_STATPOW=1.090463774040217, V3_CRITD=1.803563250889195;
+const V3_SCALE=0.022423053835438328, V3_SOFTCAP=0.032197572627753884, V3_ALPHA=0.6828756265275013, V3_GAMMA=0.5379605386111299,
+      V3_ETA=0.3316776215084781, V3_WROW=0.5182689376553173, V3_PSAT=8.211064931775677, V3_STATPOW=1.0918630223269044, V3_CRITD=1.821113138682806;
 const HEROES=["Magnus","Hendrik","Mia","Fred","Bradley","Gatot","Xura","Blanchette","Edith","Renee","Freya","Hector","Gregory","Nora","WuMing","Gordon","Wayne","Sonya","Reina","Sergey","Bahiti","Jasmine","Jessie","Patrick","LingXue","LumakBokan","Jasser","SeoYoon","Jeronimo","Natalia","Zinman","Flint","Philly","Alonso","Logan","Greg","Ahmose","Lynn","Gwen","Eleonora","Lloyd","Rufus","Eugene","Smith","Charlie","Cloris","Gina","Hervor","Karol","Ligeia","Gisela","Flora","Vulcanus","Elif","Dominic","Cara"];
 const HERO_JA={Magnus:"マグヌス",Hendrik:"ヘンドリック",Mia:"ミア",Fred:"フレッド",Bradley:"ブラッドリー",Gatot:"ガトー",Xura:"シュラ",Blanchette:"ブランシュ",Edith:"エディス",Renee:"レネー",Freya:"フレイヤ",Hector:"ヘクトー",Gregory:"グレゴリー",Nora:"ノラ",WuMing:"無名",Gordon:"ゴードン",Wayne:"ウェイン",Sonya:"ソニア",Reina:"レイナ",Jessie:"ジェシー",Patrick:"パトリック",LingXue:"リンセツ",LumakBokan:"ルム・ボーガン",Jasser:"ジャセル",SeoYoon:"ソユン",Jeronimo:"ジェロニモ",Natalia:"ナタリア",Zinman:"ジンマン",Flint:"フリント",Philly:"フレンダー",Alonso:"アロンゾ",Logan:"ローガン",Greg:"グレッグ",Ahmose:"アクモス",Lynn:"リオン",Gwen:"グエン",Eleonora:"エリオノーラ",Lloyd:"ロイド",Rufus:"ルーファス",Eugene:"ユージーン",Smith:"スミス",Charlie:"チャーリー",Cloris:"クラリス",Gina:"ジーナ",Sergey:"セルゲイ",Bahiti:"バシティ",Jasmine:"ジャスミン",Hervor:"ヘルヴィル",Karol:"カロール",Ligeia:"ライジーア",Gisela:"ギーゼラ",Flora:"フローラ",Vulcanus:"ウルカヌス",Elif:"エリーフ",Dominic:"ドミニク",Cara:"カーラ"};
 
@@ -160,6 +160,7 @@ function prepareBattle(battle){
       const b=baseStats(tiers[s][i],fcs[s][i],i);
       bSt[s][i]=b;
       fireFac[s][i]=troopFireFac(fcs[s][i],i);
+      if(i===2&&fcs[s][i]>=8)fireFac[s][i]*=((1+(ss.A[2]+(fcs[s][i]>=10?6:4))/100)/(1+ss.A[2]/100))/(fcs[s][i]>=10?1.06:1.04);
       takenFac[s][i]=troopTakenFac(fcs[s][i],i);
       takenBase[s][i]=mods[s].curse*mods[1-s].takenBy[i];
       const atkTerm=b[0]*(1+ss.A[i]/100)*(1+sm.atkPts/100)*sm.atk;
@@ -182,7 +183,7 @@ function prepareBattle(battle){
     const fMag=fcArr[e][H_MAGNUS], fHen=fcArr[e][H_HENDRIK], fVul=fcArr[1-e][H_VULCANUS];
     for(let t=0;t<3;t++){
       const baseDefPts=em.defPts[t];
-      const fcMul=(t===0&&fcs[e][0]>=8)?(fcs[e][0]>=10?1.06:1.04):1.0;
+      const fcMul=(t===0&&fcs[e][0]>=8)?(1+(es.D[0]+(fcs[e][0]>=10?6:4))/100)/(1+es.D[0]/100):1.0;
       const dStatic=(1+es.D[t]/100)*em.defBy[t]*fcMul;
       for(let ms=0;ms<3;ms++){
         const dMag=(t===0&&ms>0)?(ms===2?30*fMag:-20*fMag):0;
@@ -277,12 +278,12 @@ function simulate(battle,rng,ctx,logOut){
       magState[0]=flA[0][H_MAGNUS]?(a0[0]>0.5&&rng()<0.40?2:1):0;
       magState[1]=flA[1][H_MAGNUS]?(a1[0]>0.5&&rng()<0.40?2:1):0;
     }
-    const t4_01=turn>1&&(turn%4===0||turn%4===1);
+    const t4_01=(turn%4===1||turn%4===2);
     const t4_not3=turn>1&&turn%4!==3;
     const hen0=(flA[0][H_HENDRIK]&&t4_01)?1:0, hen1=(flA[1][H_HENDRIK]&&t4_01)?1:0;
     const vulOn0=(flA[1][H_VULCANUS]&&t4_not3)?1:0, vulOn1=(flA[0][H_VULCANUS]&&t4_not3)?1:0;
 
-    for(let i=0;i<3;i++){
+    for(let ii=0;ii<3;ii++){const i=[1,0,2][ii]; // v93.10: フェーズ順 槍→盾→弓 (exp_cv201)
       const fr0=a0[0]>0.5?0:(a0[1]>0.5?1:(a0[2]>0.5?2:-1));
       const fr1=a1[0]>0.5?0:(a1[1]>0.5?1:(a1[2]>0.5?2:-1));
       if(fr0<0||fr1<0)break;
@@ -341,14 +342,20 @@ function simulate(battle,rng,ctx,logOut){
             tFire=rng()<(fc>=5?0.15:0.10)?2.0:1.0;
           }else if(i===2){
             const vMul=rng()<0.10?2.0:1.0;
-            const gProb=fc>=10?0.33825:(fc>=8?0.274:(fc>=5?0.15:(fc>=3?0.10:0)));
-            const gMul=(gProb>0&&rng()<gProb)?2.0:1.0;
-            tFire=vMul*gMul;
+            let gMul=1.0;
+            if(fc>=10)gMul=rng()<0.30?1.875:1.0;
+            else if(fc>=8)gMul=rng()<0.30?1.75:1.0;
+            else if(fc>=5)gMul=rng()<0.15?2.0:1.0;
+            else if(fc>=3)gMul=rng()<0.10?2.0:1.0;
+            const fcAdj=fc>=8?((1+(sides[s].A[2]+(fc>=10?6:4))/100)/(1+sides[s].A[2]/100)):1.0;
+            tFire=vMul*gMul*fcAdj;
           }
         }
         const aliveRatio=snapRowS/init[s][i];
         const powAlive=aliveRatio>=0.999999999?1:Math.pow(aliveRatio,V3_GAMMA);
-        let fire=initPow[s][i]*powAlive*V3_SCALE*offStat[s][i]*lloydFac*dealt*tFire;
+          const fireNoDealt=initPow[s][i]*powAlive*V3_SCALE*offStat[s][i]*lloydFac;
+          let fire=fireNoDealt*dealt*tFire;
+          if(i===1)fire*=1+0.7*Math.max(0,0.30-init[s][2]/totInit[s]); // v93.10 bt07: 自軍弓薄い時の槍火力 (exp_cv201)
         if(sm.hector&&c<=10){
           if(i===0)fire*=1+2.0*fcS[H_HECTOR]*HECTOR_DECAY[c-1];
           else if(i===2)fire*=1+1.0*fcS[H_HECTOR]*HECTOR_DECAY[c-1];
@@ -367,7 +374,7 @@ function simulate(battle,rng,ctx,logOut){
           const rm=SC(1.25,fcS[H_XURA]);
           if(e===0){pRid0=turn+1;pRidRow0=frE;pRidM0*=rm;}else{pRid1=turn+1;pRidRow1=frE;pRidM1*=rm;}
         }
-        if(i===2&&fl[H_BLANCHETTE]&&c%3===0)fire*=SC(1.75,fcS[H_BLANCHETTE]);
+        if(i===2&&fl[H_BLANCHETTE]&&turn%3===0)fire*=SC(1.75,fcS[H_BLANCHETTE]);
         if(i===1&&fl[H_GORDON]&&c%2===0){
           fire*=SC(2.0,fcS[H_GORDON]);
           if(e===0){pPois0=turn+1;pPoisR00=(frE===0);pPoisR01=(frE===1);}
@@ -438,7 +445,7 @@ function simulate(battle,rng,ctx,logOut){
           const pulse=(label,k)=>{if(k>1)addComp(compMain,label,(k-1)/k);};
           if(i===1&&fl[H_FRED]&&c%4===0)pulse('FredS3',SC(3.0,fcS[H_FRED]));
           if(i===2&&fl[H_XURA]&&c%2===0)pulse('XuraS2',SC(2.0,fcS[H_XURA]));
-          if(i===2&&fl[H_BLANCHETTE]&&c%3===0)pulse('BlancheS2',SC(1.75,fcS[H_BLANCHETTE]));
+          if(i===2&&fl[H_BLANCHETTE]&&turn%3===0)pulse('BlancheS2',SC(1.75,fcS[H_BLANCHETTE]));
           if(i===1&&fl[H_GORDON]&&c%2===0)pulse('GordonPulse',SC(2.0,fcS[H_GORDON]));
           if(i===1&&fl[H_GORDON]&&turn%3===0)pulse('GordonPulse',SC(2.5,fcS[H_GORDON]));
           if(i===1&&fl[H_SONYA]&&c%2===0)pulse('SonyaPulse',SC(1.75,fcS[H_SONYA]));
@@ -484,7 +491,9 @@ function simulate(battle,rng,ctx,logOut){
           const henS=s===0?hen0:hen1, vulS=s===0?vulOn0:vulOn1;
           const hp0=hpTable[(s*3)*12+magState[s]*4+henS*2+vulS];
           const fb=fl[H_ELIF]?fcS[H_ELIF]:fcS[H_GATOT];
-          if(s===0)genBar0=0.30*fb*fire/hp0; else genBar1=0.30*fb*fire/hp0;
+          const gatFire=fireNoDealt*takenFacA[s][0]*sm.takenBy[0];
+          // v93.11: ガトー／エリーフのバリア係数を0.30→0.12へ補正（5分割CV検証済み・ガトー過大評価バイアス低減）
+          if(s===0)genBar0=0.12*fb*gatFire/hp0; else genBar1=0.12*fb*gatFire/hp0;
         }
         if(i===2&&fl[H_HENDRIK]&&turn%3===0){
           const skF=chan*0.40*fcS[H_HENDRIK]*sm.skillMult;
@@ -571,8 +580,8 @@ function simulate(battle,rng,ctx,logOut){
           if(useRng){
             const fc=fcsE[t];
             if(t===0&&fc>=3){
-              const pSh=fc>=5?0.45:0.30;
-              const red=fc>=10?0.425:(fc>=8?(0.1725/0.45):0.30);
+              const pSh=fc>=5?0.375:0.25;
+              const red=fc>=10?0.51:(fc>=8?0.46:0.36);
               tTaken=rng()<pSh?(1-red):1.0;
             }else if(t===1&&fc>=8){
               tTaken=rng()<(fc>=10?0.15:0.10)?0.50:1.0;
@@ -642,8 +651,8 @@ function simulate(battle,rng,ctx,logOut){
       if(pFred1>=0){
         if(fredDebuff[1]===turn+1)fredMult[1]*=pFredM1; else{fredDebuff[1]=turn+1;fredMult[1]=pFredM1;}
       }
-      if(pPois0>=0){poisonTurn[0]=pPois0;poisonRows[0][0]=pPoisR00;poisonRows[0][1]=pPoisR01;poisonRows[0][2]=true;}
-      if(pPois1>=0){poisonTurn[1]=pPois1;poisonRows[1][0]=pPoisR10;poisonRows[1][1]=pPoisR11;poisonRows[1][2]=true;}
+      if(pPois0>=0){poisonTurn[0]=pPois0;poisonRows[0][0]=pPoisR00;poisonRows[0][1]=pPoisR01;poisonRows[0][2]=false;}
+      if(pPois1>=0){poisonTurn[1]=pPois1;poisonRows[1][0]=pPoisR10;poisonRows[1][1]=pPoisR11;poisonRows[1][2]=false;}
       if(pRid0>=0){
         if(riderTurn[0]===turn+1&&riderRow[0]===pRidRow0)riderMult[0]*=pRidM0;
         else{riderTurn[0]=pRid0;riderRow[0]=pRidRow0;riderMult[0]=pRidM0;}
@@ -654,12 +663,13 @@ function simulate(battle,rng,ctx,logOut){
       }
       if(pMark0>=0)markTurn[0]=pMark0;
       if(pMark1>=0)markTurn[1]=pMark1;
-      if(pNora0>=0)noraUntil[0]=pNora0;
-      if(pNora1>=0)noraUntil[1]=pNora1;
+      if(pNora0>=0)noraUntil[0]=pNora0+1;
+      if(pNora1>=0)noraUntil[1]=pNora1+1;
       if(pSonya0>=0)sonyaUntil[0]=pSonya0;
       if(pSonya1>=0)sonyaUntil[1]=pSonya1;
-      if(pStun0>=0)stunPending[0][pStun0]=true;
-      if(pStun1>=0)stunPending[1][pStun1]=true;
+      // v93.12: ソニア第3スキルの気絶は仕様通り敵全3兵種に適用
+      if(pStun0>=0){stunPending[0][0]=stunPending[0][1]=stunPending[0][2]=true;}
+      if(pStun1>=0){stunPending[1][0]=stunPending[1][1]=stunPending[1][2]=true;}
       if(pEle0>=0)eleUntil[0]=pEle0;
       if(pEle1>=0)eleUntil[1]=pEle1;
       if(pAhm0>=0)ahmoseUntil[0]=pAhm0;

@@ -750,20 +750,32 @@ async function applyOptimalRatio(){
 // 120戦5-fold CV検証済み（MC勝敗的中 98/120=81.7%, CV RMSE=42,504人, Brier=0.1589）。
 // 左右完全対称（バイアス項ゼロ・正の定数倍のみ）。
 const MC_RUNS=1000;
-const MC_RESID_SIGMA_BASE=26798, MC_RESID_SIGMA_SPEAR=1.5498, MC_RESID_SIGMA_EQ=1.2984;
+const MC_CAL_BY_MODE={
+  fc8:{kNorm:1.08693, kSp:0.94141, sigmaBase:28490, spearMul:1.3243, eqMul:1.3463},
+  all:{kNorm:1.07421, kSp:0.82816, sigmaBase:28442, spearMul:1.3864, eqMul:1.2258}
+};
 const MC_RESID_SIGMA_FLOOR=25000, MC_RESID_SIGMA_CAP=80000;
 const MC_STRAT_Z=(function(){
   const a=new Float64Array(MC_RUNS);
   for(let i=0;i<MC_RUNS;i++)a[i]=normInv((i+0.5)/MC_RUNS);
   return a;
 })();
+function activeMcCal(b){
+  if(b&&b.sides){
+    const allFc8=b.sides.every(sd=>sd&&sd.fc&&sd.fc.every(v=>v>=8));
+    return allFc8?MC_CAL_BY_MODE.fc8:MC_CAL_BY_MODE.all;
+  }
+  return MC_CAL_BY_MODE.fc8;
+}
 function calibratedMargin(b,rawMargin){
+  const cal=activeMcCal(b);
   const s0=b.sides[0], s1=b.sides[1];
   const n0=s0.N[0]+s0.N[1]+s0.N[2], n1=s1.N[0]+s1.N[1]+s1.N[2];
   const sh0=n0>0?s0.N[1]/n0:0, sh1=n1>0?s1.N[1]/n1:0;
-  return ((sh0>=0.20||sh1>=0.20)?0.72587:1.01115)*rawMargin;
+  return ((sh0>=0.20||sh1>=0.20)?cal.kSp:cal.kNorm)*rawMargin;
 }
 function mcResidSigma(b){
+  const cal=activeMcCal(b);
   let spearThick=false, equalThirds=false;
   for(const sd of b.sides){
     const tot=sd.N[0]+sd.N[1]+sd.N[2];
@@ -772,9 +784,9 @@ function mcResidSigma(b){
     if(sh[1]>=0.20)spearThick=true;
     if(sh.every(x=>Math.abs(x-1/3)<=0.05+1e-12))equalThirds=true;
   }
-  let sigma=MC_RESID_SIGMA_BASE;
-  if(spearThick)sigma*=MC_RESID_SIGMA_SPEAR;
-  if(equalThirds)sigma*=MC_RESID_SIGMA_EQ;
+  let sigma=cal.sigmaBase;
+  if(spearThick)sigma*=cal.spearMul;
+  if(equalThirds)sigma*=cal.eqMul;
   return Math.min(MC_RESID_SIGMA_CAP,Math.max(MC_RESID_SIGMA_FLOOR,sigma));
 }
 let mcToken=0;
